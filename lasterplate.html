@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laser plate designs</title>
+<!-- Standalone tool: not linked from the game. Designs a plate rim and downloads it as an SVG in mm. -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;900&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<!-- jsQR: reads the codes back, to check that only one copy scans -->
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+<style>
+  :root { --bg: #e9ebee; --panel: #f4f5f7; --cell: #fbfbfc; --line: #1a1a1a; --hair: #c3c7cd; --ink: #141414; --muted: #5d6168; --blue: #2a5cc4; --red: #d33a2c;
+          --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --narrow: "Archivo Narrow", "Archivo", Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--display); }
+  .app { display: grid; grid-template-columns: 220px 1fr 300px; height: 100vh; }
+  header { grid-column: 1 / -1; }
+  /* left: design folder */
+  .left { border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; }
+  .folder { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--line); background: var(--cell); font: 800 1rem var(--display); cursor: pointer; text-align: left; box-shadow: 4px 4px 0 var(--line); }
+  .folder:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--line); }
+  .folder svg { flex: none; }
+  .folder small { margin-left: auto; font: 500 .75rem var(--narrow); color: var(--muted); }
+  .designs { list-style: none; margin: 16px 0 0; padding: 0; border: 1px solid var(--line); }
+  .designs[hidden] { display: none; }
+  .designs button { display: grid; grid-template-columns: 44px 1fr; align-items: center; width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--line); background: var(--panel); font: inherit; cursor: pointer; text-align: left; }
+  .designs li:last-child button { border-bottom: 0; }
+  .designs b { display: grid; place-items: center; height: 44px; border-right: 1px solid var(--line); font: 900 1.3rem var(--display); }
+  .designs span { padding: 0 10px; font: 500 .85rem var(--narrow); }
+  .designs button.on { background: var(--ink); color: #fff; }
+  .designs button.on b { border-color: #fff; }
+  /* sub-plates (7.1-7.10): a grid of small tabs under their design */
+  .designs .subs[hidden] { display: none; }
+  .designs .subs div { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); background: var(--cell); }
+  .designs .subs button { display: block; padding: 8px 0; border: 0; border-right: 1px solid var(--line); border-top: 1px solid var(--line); text-align: center; font: 800 .78rem var(--narrow); background: var(--cell); }
+  .designs .subs button:nth-child(5n) { border-right: 0; }
+  .designs .subs button:nth-child(-n+5) { border-top: 0; }
+  .designs .subs button.on { background: var(--ink); color: #fff; }
+  /* centre: the plate */
+  .center { display: grid; grid-template-rows: auto 1fr auto auto; min-width: 0; }
+  .check-line { margin: 0; padding: 8px 20px; border-top: 1px solid var(--line); background: var(--cell); font: 700 .82rem var(--narrow); color: #2f7a3a; }
+  .check-line.warn { color: var(--red); }
+  .title { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; border-bottom: 2px solid var(--line); }
+  .title h1 { margin: 0; font-size: 1.6rem; font-weight: 900; letter-spacing: -.02em; }
+  .title span { font: 500 .85rem var(--narrow); color: var(--muted); }
+  .stage { display: grid; place-items: center; padding: 20px; min-height: 0; }
+  #plate { width: min(100%, 78vh); height: auto; aspect-ratio: 1; }
+  .meta { display: flex; justify-content: space-between; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--line); font: 500 .8rem var(--narrow); color: var(--muted); }
+  /* right: controls */
+  .right { border-left: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+  .group { border-bottom: 1px solid var(--line); padding: 12px 16px 14px; }
+  .group h2 { margin: 0 0 8px; font: 900 .8rem var(--display); text-transform: uppercase; letter-spacing: .08em; }
+  .group h2::before { content: "[ "; } .group h2::after { content: " ]"; }
+  label.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 8px 0; font: 500 .82rem var(--narrow); }
+  label.row output { font: 900 .82rem var(--display); }
+  label.row input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--ink); }
+  label.row select, label.row input[type=text], label.row input[type=color] { grid-column: 1 / -1; width: 100%; padding: 6px; border: 1px solid var(--line); background: var(--cell); font: 500 .82rem var(--display); }
+  label.row input[type=color] { height: 32px; padding: 2px; }
+  label.check { display: flex; gap: 8px; align-items: center; margin: 8px 0; font: 500 .82rem var(--narrow); }
+  .btns { display: grid; gap: 8px; padding: 16px; }
+  .btn { padding: 12px; border: 2px solid var(--ink); background: var(--cell); font: 800 .9rem var(--display); cursor: pointer; }
+  .btn.primary { background: var(--ink); color: #fff; box-shadow: 4px 4px 0 var(--blue); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: none; }
+  .note { margin: 0; padding: 0 16px 16px; font: 500 .75rem/1.4 var(--narrow); color: var(--muted); }
+  @media (max-width: 900px) { .app { grid-template-columns: 1fr; height: auto; } .left, .right { border: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="left">
+    <button id="folder" class="folder" type="button" aria-expanded="false" aria-controls="designs">
+      <svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true"><path d="M1 3h8l3 3h13v15H1z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      Plate designs <small id="count"></small>
+    </button>
+    <ol id="designs" class="designs" hidden></ol>
+  </aside>
+
+  <main class="center">
+    <div class="title"><h1 id="design-name">Design 1</h1><span id="design-desc"></span></div>
+    <div class="stage"><svg id="plate" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plate preview"></svg></div>
+    <p id="check" class="check-line" aria-live="polite"></p>
+    <div class="meta"><span id="dims"></span><span id="stats"></span></div>
+  </main>
+
+  <aside class="right" id="controls"></aside>
+</div>
+
+<script>
+/* ---------------- helpers ---------------- */
+const $ = (s) => document.querySelector(s);
+const f2 = (n) => +n.toFixed(3);
+// small seeded random generator, so a design looks the same every time for the same seed
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// rounded rectangle as a path; cw = clockwise (a hole is drawn the other way so it cuts out)
+function roundRect(x, y, w, h, r, cw = true) {
+  r = Math.min(r, w / 2, h / 2);
+  if (cw) return `M${f2(x + r)} ${f2(y)}H${f2(x + w - r)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(x + w)} ${f2(y + r)}V${f2(y + h - r)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(x + w - r)} ${f2(y + h)}H${f2(x + r)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(x)} ${f2(y + h - r)}V${f2(y + r)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(x + r)} ${f2(y)}Z`;
+  return `M${f2(x + r)} ${f2(y)}A${f2(r)} ${f2(r)} 0 0 0 ${f2(x)} ${f2(y + r)}V${f2(y + h - r)}A${f2(r)} ${f2(r)} 0 0 0 ${f2(x + r)} ${f2(y + h)}H${f2(x + w - r)}A${f2(r)} ${f2(r)} 0 0 0 ${f2(x + w)} ${f2(y + h - r)}V${f2(y + r)}A${f2(r)} ${f2(r)} 0 0 0 ${f2(x + w - r)} ${f2(y)}Z`;
+}
+// drawn clockwise, like the bridges and rings, so overlapping shapes add up instead of cancelling
+const circle = (cx, cy, r) => `M${f2(cx - r)} ${f2(cy)}a${f2(r)} ${f2(r)} 0 1 1 ${f2(2 * r)} 0a${f2(r)} ${f2(r)} 0 1 1 ${f2(-2 * r)} 0Z`;
+// QR alignment-pattern centres for versions 1-10
+const ALIGN = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+
+/* ---------------- design 1: tiled QR codes ----------------
+   Copies of the game's QR code sit edge to edge in a grid (no gaps) and fill the rim; each copy is
+   turned by a random quarter turn and some are mirrored. Only ONE copy is the real code. Every
+   other copy is a decoy: part of its data area is shuffled, so it still looks like a QR code but
+   no phone can read it. The finder squares and the small alignment square stay, for the look.
+   Every mark is "organic": dark squares are round dots joined by bridges to their neighbours. */
+
+// the real code as a grid of dark/light, plus where its finder/alignment rings are
+function qrMatrix(url, level) {
+  const qr = qrcode(0, level); qr.addData(url || " "); qr.make();
+  const n = qr.getModuleCount(), version = (n - 17) / 4;
+  const dark = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => qr.isDark(r, c)));
+  const ring = new Set(), rings = [], fixed = new Set();
+  const mark = (r0, c0, size) => { for (let r = r0; r < r0 + size; r++) for (let c = c0; c < c0 + size; c++) ring.add(r * n + c); rings.push([r0, c0, size]); };
+  mark(0, 0, 7); mark(0, n - 7, 7); mark(n - 7, 0, 7);
+  const al = ALIGN[version] || [];
+  for (const r of al) for (const c of al) {
+    if ((r < 9 && c < 9) || (r < 9 && c > n - 10) || (r > n - 10 && c < 9)) continue;
+    mark(r - 2, c - 2, 5);
+  }
+  // function patterns a decoy keeps (finders + separators + format info, timing lines, alignment)
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if ((r < 9 && c < 9) || (r < 9 && c >= n - 8) || (r >= n - 8 && c < 9) || r === 6 || c === 6 || ring.has(r * n + c)) fixed.add(r * n + c);
+    if (version >= 7 && ((r < 6 && c >= n - 11) || (c < 6 && r >= n - 11))) fixed.add(r * n + c);
+  }
+  return { n, dark, ring, rings, fixed };
+}
+
+// decoy: shuffle the dark/light of `share` of the data modules among themselves (same density, same look)
+function decoyMatrix(m, share, rand) {
+  const dark = m.dark.map((row) => row.slice());
+  const cells = [];
+  for (let r = 0; r < m.n; r++) for (let c = 0; c < m.n; c++) if (!m.fixed.has(r * m.n + c) && rand() < share) cells.push([r, c]);
+  const values = cells.map(([r, c]) => dark[r][c]);
+  for (let i = values.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [values[i], values[j]] = [values[j], values[i]]; }
+  cells.forEach(([r, c], i) => { dark[r][c] = values[i]; });
+  return dark;
+}
+
+// one copy as a path, in module units centred on 0,0
+function tilePath(m, dark, o, rand) {
+  const n = m.n, h = n / 2;
+  const isDot = (r, c) => r >= 0 && c >= 0 && r < n && c < n && dark[r][c] && !m.ring.has(r * n + c);
+  let d = "";
+  const bw = o.bridge;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (!isDot(r, c)) continue;
+    const x = c - h + 0.5, y = r - h + 0.5;
+    d += circle(x, y, (o.dot / 2) * (1 + (rand() - 0.5) * o.wobble));
+    if (bw > 0 && isDot(r, c + 1)) d += `M${f2(x)} ${f2(y - bw / 2)}h1v${f2(bw)}h-1Z`;
+    if (bw > 0 && isDot(r + 1, c)) d += `M${f2(x - bw / 2)} ${f2(y)}h${f2(bw)}v1h${f2(-bw)}Z`;
+  }
+  for (const [r0, c0, size] of m.rings) {
+    const x = c0 - h, y = r0 - h, rad = o.corner;
+    d += roundRect(x + 0.05, y + 0.05, size - 0.1, size - 0.1, rad * 1.6);
+    d += roundRect(x + 1, y + 1, size - 2, size - 2, rad * 1.1, false);
+    d += size === 7 ? roundRect(x + 2, y + 2, 3, 3, rad) : circle(x + size / 2, y + size / 2, 0.55);
+  }
+  return d;
+}
+
+// does this path scan? (drawn with a white border, read with jsQR)
+const scanCanvas = document.createElement("canvas");
+function scans(d, n, rot = 0) {
+  if (!window.jsQR) return null;
+  const px = 8, size = (n + 8) * px;
+  scanCanvas.width = scanCanvas.height = size;
+  const x = scanCanvas.getContext("2d", { willReadFrequently: true });
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size);
+  x.translate(size / 2, size / 2); x.rotate(rot * Math.PI / 180); x.scale(px, px);
+  x.fillStyle = "#000"; x.fill(new Path2D(d));
+  return jsQR(x.getImageData(0, 0, size, size).data, size, size)?.data || "";
+}
+
+// the real path + decoy paths; decoys that still scan get shuffled harder until they don't
+const variantCache = new Map();
+function qrVariants(o) {
+  const key = [o.url, o.level, o.seed, o.decoyShare, o.variants, o.dot, o.bridge, o.wobble, o.corner].join("|");
+  if (variantCache.has(key)) return variantCache.get(key);
+  const m = qrMatrix(o.url, o.level);
+  const rand = rng(o.seed * 7 + 1);
+  const real = tilePath(m, m.dark, o, rand);
+  const realScan = scans(real, m.n);
+  // "plain" decoys go right next to the working code: no corner squares at all (their marks are
+  // shuffled into dots), because scanners find a code by its 3 corner squares and a neighbour's
+  // squares would send them to the wrong place
+  const plainM = { ...m, ring: new Set(), rings: [], fixed: new Set() };
+  const plain = [0, 1].map(() => tilePath(plainM, decoyMatrix(plainM, 1, rand), o, rand));
+  const decoys = [];
+  let fixedUp = 0;
+  for (let v = 0; v < o.variants; v++) {
+    let share = o.decoyShare / 100, d = "";
+    for (let tries = 0; tries < 8; tries++) {
+      d = tilePath(m, decoyMatrix(m, share, rand), o, rand);
+      const res = scans(d, m.n);
+      if (!res) break;                       // unreadable: good decoy
+      share = Math.min(1, share + 0.15); fixedUp++;
+    }
+    decoys.push(d);
+  }
+  const out = { n: m.n, real, realScan, decoys, plain, fixedUp, checked: !!window.jsQR };
+  variantCache.set(key, out);
+  if (variantCache.size > 30) variantCache.delete(variantCache.keys().next().value);
+  return out;
+}
+
+function placeTiles(o, n) {
+  const rand = rng(o.seed);
+  const R = o.diameter / 2, rIn = R - o.rim, mid = (R + rIn) / 2;
+  const s = o.tile, k = s / n;                       // s = one grid cell = one QR, edge to edge
+  const a = o.realAt * Math.PI / 180;               // 90 = bottom (6 o'clock)
+  const ox = mid * Math.cos(a), oy = mid * Math.sin(a);
+  const tiles = [];
+  const reach = Math.ceil((R + s) / s) + 2;
+  const ci = Math.round(ox / s), cj = Math.round(oy / s);
+  for (let j = -reach - Math.abs(cj); j <= reach + Math.abs(cj); j++) {
+    for (let i = -reach - Math.abs(ci); i <= reach + Math.abs(ci); i++) {
+      const x = ox + i * s, y = oy + j * s;
+      const dist = Math.hypot(x, y);
+      if (dist < rIn - s * 0.72 || dist > R + s * 0.72) { rand(); rand(); rand(); continue; }
+      const real = i === 0 && j === 0;
+      const touching = !real && Math.abs(i) <= 1 && Math.abs(j) <= 1 && o.clearAround;
+      const quarter = Math.floor(rand() * 4) * 90;
+      const mirror = !real && rand() * 100 < o.mirror ? -1 : 1;
+      const variant = Math.floor(rand() * 1e6);
+      // the working code can sit inside a light border (still inside its own grid cell, so no gap)
+      const scale = real ? k * n / (n + 2 * o.quiet) : k;
+      tiles.push({ x, y, rot: o.rotation === "none" ? 0 : quarter, s: scale, mirror, real, touching, variant });
+    }
+  }
+  // does the working code fit inside the engraved ring, corners included?
+  const half = s / 2, corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => Math.hypot(ox + u * half, oy + v * half));
+  return { tiles, real: { x: ox, y: oy, s, fits: corners.every((c) => c <= R - o.marginOut && c >= rIn + o.marginIn) } };
+}
+
+/* ---------------- design 2: vines ----------------
+   Big geometric vines (straight stems at 0/45/90°, angular leaves) cover the rim. There is ONE QR
+   code: its three corner squares stay crisp, every other dark square is a small leaf, and stems run
+   out of it into the vines with no white border. To hide it, a few look-alike patches (same leaves,
+   same blue corner squares, scrambled data) sit on the vines too, so the real code is just one of
+   several patches. Everything is checked with a QR reader in place. */
+// INK = total outline length (mm) and SHAPES = shape count of what's drawn, for the engrave-time estimate
+let INK = 0, SHAPES = 0;
+const poly = (pts) => {
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; INK += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  SHAPES++;
+  return "M" + pts.map(([x, y]) => `${f2(x)} ${f2(y)}`).join("L") + "Z";
+};
+// the earlier vine version measured 68.5 m of outline and took about 3 h to engrave
+const ENGRAVE_REF = { ink: 68459, minutes: 180 };
+// a stem segment as a thin filled bar (filled shapes engrave cleanly; strokes may get cut instead)
+function stemBar(x1, y1, x2, y2, w) {
+  const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+  const nx = -uy * w / 2, ny = ux * w / 2, ex = ux * w / 2, ey = uy * w / 2;
+  return poly([[x1 - ex + nx, y1 - ey + ny], [x2 + ex + nx, y2 + ey + ny], [x2 + ex - nx, y2 + ey - ny], [x1 - ex - nx, y1 - ey - ny]]);
+}
+// angular leaf: a skewed kite from its base point, pointing along angle a
+function vineLeaf(x, y, a, len, wid, skew = 0.15) {
+  const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+  return poly([[x, y], [x + ux * len * (0.5 + skew) + nx * wid / 2, y + uy * len * (0.5 + skew) + ny * wid / 2],
+               [x + ux * len, y + uy * len], [x + ux * len * (0.5 - skew) - nx * wid / 2, y + uy * len * (0.5 - skew) - ny * wid / 2]]);
+}
+// pinwheel flower: 4 triangular petals turning around the centre
+function pinwheel(x, y, a, size) {
+  let d = "";
+  for (let k = 0; k < 4; k++) {
+    const t = a + k * Math.PI / 2;
+    d += poly([[x, y], [x + Math.cos(t) * size, y + Math.sin(t) * size], [x + Math.cos(t + Math.PI / 4) * size * 0.78, y + Math.sin(t + Math.PI / 4) * size * 0.78]]);
+  }
+  return d;
+}
+
+function buildVines(o) {
+  INK = 0; SHAPES = 0;
+  const rand = rng(o.seed * 13 + 5);
+  const R = o.diameter / 2, rIn = R - o.rim, mid = (R + rIn) / 2;
+  const L = { stem: "", green: "", red: "", corners: "" };
+  const m = qrMatrix(o.url, o.level), n = m.n;
+
+  // ---- where the code goes ----
+  const s = o.qrSize, q = s / n;                         // q = mm per module
+  const quiet = o.quiet * q;
+  const ang = o.realAt * Math.PI / 180;
+  // distance from the plate centre: as far out as the outer corners allow, at least clear of the
+  // inner edge (the rim is curved, so the middle of the rim isn't the best fit)
+  const halfBox = s / 2 + quiet, edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn;
+  const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
+  const cDist = cMin <= cMax ? (cMin + cMax) / 2 : mid;
+  const boxAt = (a) => [cDist * Math.cos(a), cDist * Math.sin(a)];
+  const [ox, oy] = boxAt(ang);
+
+  // ---- code-shaped patches: the real code + look-alikes ----
+  // Every patch has the same leaf texture and 3 blue corner squares, so the real code is just one
+  // of several patches on the vines. The look-alikes have their data scrambled, so they can't be read.
+  const patches = [{ x0: ox - s / 2, y0: oy - s / 2, dark: m.dark, turn: 0, real: true }];
+  for (let k = 0; k < o.ghosts; k++) {
+    const a = ang + ((k + 1) / (o.ghosts + 1) + (rand() - 0.5) * 0.35 / (o.ghosts + 1)) * 2 * Math.PI;
+    const [gx, gy] = boxAt(a);
+    patches.push({ x0: gx - s / 2, y0: gy - s / 2, dark: decoyMatrix(m, 1, rand), turn: Math.floor(rand() * 4), real: false });
+  }
+  // a quarter turn of the module grid
+  const rot = (t, r, c) => t === 0 ? [r, c] : t === 1 ? [c, n - 1 - r] : t === 2 ? [n - 1 - r, n - 1 - c] : [n - 1 - c, r];
+  // only the 3 big corner squares stay solid; everything else (the small alignment square included,
+  // which scanners need) is drawn as leaves
+  const corner = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+  // a QR corner square (7 x 7 squares: ring, gap, centre) with its top-left at x, y
+  const cornerSquare = (x, y) => {
+    const rad = q * o.cornerRound;
+    INK += 60 * q; SHAPES += 3;
+    return roundRect(x, y, 7 * q, 7 * q, rad * 1.6) + roundRect(x + q, y + q, 5 * q, 5 * q, rad * 1.1, false) + roundRect(x + 2 * q, y + 2 * q, 3 * q, 3 * q, rad);
+  };
+  for (const p of patches) {
+    p.at = (r, c) => { const [rr, cc] = rot(p.turn, r, c); return [p.x0 + (cc + 0.5) * q, p.y0 + (rr + 0.5) * q]; };
+    p.leafy = (r, c) => r >= 0 && c >= 0 && r < n && c < n && p.dark[r][c] && !corner(r, c);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (!p.leafy(r, c)) continue;
+      const [cx, cy] = p.at(r, c);
+      // stems to the neighbours, so the dark squares read as one vine
+      for (const [nr, nc] of [[r, c + 1], [r + 1, c]]) if (p.leafy(nr, nc)) { const [bx, by] = p.at(nr, nc); L.stem += stemBar(cx, cy, bx, by, q * o.qrStem); }
+      // the leaf itself: a diamond on the module centre (what the scanner reads), tilted 45° or 135°
+      const a = (rand() < 0.5 ? 1 : 3) * Math.PI / 4, len = q * o.qrLeaf, wid = q * o.qrLeafWidth;
+      const ux = Math.cos(a), uy = Math.sin(a);
+      const leafD = vineLeaf(cx - ux * len / 2, cy - uy * len / 2, a, len, wid, (rand() - 0.5) * 0.3);
+      if (rand() * 100 < o.qrRed) L.red += leafD; else L.green += leafD;
+    }
+    for (const [r0, c0, size] of m.rings) {
+      if (size !== 7) continue;   // the small alignment square is drawn as leaves above
+      const [a1, b1] = rot(p.turn, r0, c0), [a2, b2] = rot(p.turn, r0 + 6, c0 + 6);
+      L.corners += cornerSquare(p.x0 + Math.min(b1, b2) * q, p.y0 + Math.min(a1, a2) * q);
+    }
+  }
+
+  // ---- the vine net around them ----
+  const matched = o.matchScale;
+  const g = matched ? q * o.vineStep : o.vineScale;          // distance between vine joints
+  const stemW = matched ? q * o.qrStem : g * o.stemWidth;
+  const leafLen = matched ? q * o.qrLeaf : g * o.leafSize, leafWid = leafLen * 0.5;
+  // is a point inside a patch (plus an optional border)?
+  const inBox = (x, y, extra) => patches.some((p) => x > p.x0 - extra && x < p.x0 + s + extra && y > p.y0 - extra && y < p.y0 + s + extra);
+  const offX = (rand() - 0.5) * g, offY = (rand() - 0.5) * g;
+  const P = (i, j) => [i * g + offX, j * g + offY];
+  // vine joints may sit right up against the codes: no white border
+  const inside = (i, j) => {
+    const [x, y] = P(i, j), d = Math.hypot(x, y);
+    return d >= rIn + o.marginIn - g * 0.6 && d <= R - o.marginOut + g * 0.6 && !inBox(x, y, quiet + stemW);
+  };
+  const key = (i, j) => i + "," + j;
+  const visited = new Set(), diag = new Set();
+  const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const span = Math.ceil((R + g) / g);
+  let stems = 0, leaves = 0;
+  // a leaf, unless it would poke into a code
+  const addLeaf = (x, y, a, len = leafLen, wid = leafWid) => {
+    const tx = x + Math.cos(a) * len, ty = y + Math.sin(a) * len;
+    if (inBox(tx, ty, quiet) || inBox((x + tx) / 2, (y + ty) / 2, quiet)) return;
+    const d = vineLeaf(x, y, a, len, wid, (rand() - 0.5) * 0.4);
+    if (rand() * 100 < o.redLeaves) L.red += d; else L.green += d;
+    leaves++;
+  };
+  // stems from each patch's outer leaves out to the vines (with small leaves on them), so the codes
+  // are woven in and blend into the bigger vines
+  const seeds = [];
+  for (const p of patches) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (!p.leafy(r, c)) continue;
+    const [cx, cy] = p.at(r, c);
+    const dx = cx - p.x0 < q ? -1 : p.x0 + s - cx < q ? 1 : 0, dy = cy - p.y0 < q ? -1 : p.y0 + s - cy < q ? 1 : 0;
+    if ((!dx && !dy) || (dx && dy) || rand() * 100 >= o.weave) continue;
+    const ex = cx + dx * (quiet + q * 0.5 + stemW + g * 0.5), ey = cy + dy * (quiet + q * 0.5 + stemW + g * 0.5);
+    const i = Math.round((ex - offX) / g), j = Math.round((ey - offY) / g);
+    if (!inside(i, j)) continue;
+    const [nx, ny] = P(i, j);
+    const bx = cx + dx * (quiet + q * 0.5), by = cy + dy * (quiet + q * 0.5);
+    L.stem += stemBar(cx, cy, bx, by, q * o.qrStem);
+    L.stem += stemBar(bx, by, nx, ny, (q * o.qrStem + stemW) / 2);
+    const segLen = Math.hypot(nx - bx, ny - by);
+    if (segLen > q * 2) {
+      const t = 0.3 + rand() * 0.4, sa = Math.atan2(ny - by, nx - bx);
+      const side = rand() < 0.5 ? 1 : -1, size = q * o.qrLeaf * (1 + rand() * 0.6);
+      addLeaf(bx + (nx - bx) * t, by + (ny - by) * t, sa + side * Math.PI / 4, size, size * 0.6);
+    }
+    seeds.push([i, j]);
+  }
+  // grow: start from the seeds (or anywhere), then keep branching off visited nodes until the rim is full
+  const all = [];
+  for (let j = -span; j <= span; j++) for (let i = -span; i <= span; i++) if (inside(i, j)) all.push([i, j]);
+  for (let k = all.length - 1; k > 0; k--) { const z = Math.floor(rand() * (k + 1)); [all[k], all[z]] = [all[z], all[k]]; }
+  const grown = [];
+  const walk = (i, j) => {
+    let dir = Math.floor(rand() * 8), steps = 0, side = rand() < 0.5 ? 1 : -1;
+    const max = 3 + Math.floor(rand() * 9);
+    visited.add(key(i, j)); grown.push([i, j]);
+    while (steps < max) {
+      const options = [];
+      for (const turn of [0, 0, 0, 1, -1, 2, -2]) {
+        const d = (dir + turn + 8) % 8, [dx, dy] = DIRS[d], ni = i + dx, nj = j + dy;
+        if (!inside(ni, nj) || visited.has(key(ni, nj))) continue;
+        if (dx && dy && diag.has(key(Math.min(i, ni), Math.min(j, nj)))) continue;   // no crossing diagonals
+        const [ax, ay] = P(i, j), [bx, by] = P(ni, nj);
+        if (inBox((ax + bx) / 2, (ay + by) / 2, quiet + stemW)) continue;          // never across a code's corner
+        options.push(d);
+      }
+      if (!options.length) break;
+      dir = options[Math.floor(rand() * options.length)];
+      const [dx, dy] = DIRS[dir], ni = i + dx, nj = j + dy;
+      if (dx && dy) diag.add(key(Math.min(i, ni), Math.min(j, nj)));
+      const [ax, ay] = P(i, j), [bx, by] = P(ni, nj);
+      L.stem += stemBar(ax, ay, bx, by, stemW); stems++;
+      const sa = Math.atan2(by - ay, bx - ax), mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (rand() * 100 < o.leafAmount) { addLeaf(mx, my, sa + side * Math.PI / 4); side = -side; }
+      if (rand() * 100 < o.leafAmount * 0.35) addLeaf(mx, my, sa + side * Math.PI / 4);
+      i = ni; j = nj; visited.add(key(i, j)); grown.push([i, j]); steps++;
+    }
+    // vine tips end in a leaf (only if this branch actually grew)
+    if (!steps) return;
+    const [tx, ty] = P(i, j);
+    addLeaf(tx, ty, Math.atan2(DIRS[dir][1], DIRS[dir][0]));
+  };
+  for (const [i, j] of seeds) if (!visited.has(key(i, j))) walk(i, j);
+  if (!grown.length && all.length) walk(...all[0]);
+  // branch from already-grown nodes that still have free neighbours
+  // stop once the vines reach "fill" % of the rim joints (open space engraves faster)
+  const target = all.length * Math.min(1, o.vineFill / 100);
+  for (let guard = 0; guard < 400000 && visited.size < target; guard++) {
+    let from = null;
+    for (let tries = 0; tries < 30 && grown.length; tries++) {
+      const [i, j] = grown[Math.floor(rand() * grown.length)];
+      if (DIRS.some(([dx, dy]) => inside(i + dx, j + dy) && !visited.has(key(i + dx, j + dy)))) { from = [i, j]; break; }
+    }
+    if (!from) {   // pick any free node (an island the vines couldn't reach)
+      const free = all.find(([i, j]) => !visited.has(key(i, j)));
+      if (!free) break;
+      walk(...free); continue;
+    }
+    // a new branch starts at an existing node
+    const [i, j] = from;
+    const before = visited.size;
+    visited.delete(key(i, j));
+    walk(i, j);
+    if (visited.size <= before) {   // couldn't move: forget this node as a branch point
+      const idx = grown.findIndex(([a, b]) => a === i && b === j); if (idx >= 0) grown.splice(idx, 1);
+    }
+  }
+  const boxOf = (p) => ({ x: p.x0 + s / 2, y: p.y0 + s / 2, s, x0: p.x0, y0: p.y0, q, quiet });
+  return { L, m, box: boxOf(patches[0]), decoyBoxes: patches.slice(1).map(boxOf), counts: { stems, leaves, sets: o.ghosts, shapes: SHAPES }, ink: INK };
+}
+
+// read the code back in place: draw the area around it (vines included) and run a QR reader
+function vineScan(v, colors) {
+  if (!window.jsQR) return null;
+  const { x0, y0, s, quiet, q } = v.box, pad = quiet + 3 * q, px = Math.max(4, 260 / s);
+  const w = Math.round((s + 2 * pad) * px);
+  scanCanvas.width = scanCanvas.height = w;
+  const x = scanCanvas.getContext("2d", { willReadFrequently: true });
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#fff"; x.fillRect(0, 0, w, w);
+  x.setTransform(px, 0, 0, px, -(x0 - pad) * px, -(y0 - pad) * px);
+  for (const [k, col] of [["stem", colors.stem], ["green", colors.green], ["red", colors.red], ["corners", colors.corners]]) {
+    if (!v.L[k]) continue;
+    x.fillStyle = col; x.fill(new Path2D(v.L[k]));
+  }
+  return jsQR(x.getImageData(0, 0, w, w).data, w, w)?.data || "";
+}
+
+const DESIGN_VINES = {
+  id: 2, name: "Vines", desc: "One QR code grown out of leaves, woven into geometric vines, hidden among look-alike patches that can't be scanned.",
+  controls: [
+    { group: "Plate", items: [
+      { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+      { key: "rim", label: "Rim width", type: "range", min: 10, max: 90, step: 1, unit: "mm", value: 42 },
+      { key: "marginOut", label: "Gap at outer edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+      { key: "marginIn", label: "Gap at inner edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+    ] },
+    { group: "QR code", items: [
+      { key: "realAt", label: "Position around the rim", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+      { key: "qrSize", label: "QR size", type: "range", min: 20, max: 60, step: 0.5, unit: "mm", value: 34 },
+      { key: "qrLeaf", label: "Leaf size in the code", type: "range", min: 0.9, max: 1.8, step: 0.05, unit: "× square", value: 1.45 },
+      { key: "qrLeafWidth", label: "Leaf width in the code", type: "range", min: 0.5, max: 1.4, step: 0.05, unit: "× square", value: 1 },
+      { key: "qrStem", label: "Stem width in the code", type: "range", min: 0, max: 0.6, step: 0.02, unit: "× square", value: 0.26 },
+      { key: "qrRed", label: "Red leaves in the code", type: "range", min: 0, max: 40, step: 1, unit: "%", value: 10 },
+      { key: "cornerRound", label: "Corner square roundness", type: "range", min: 0, max: 1.5, step: 0.05, unit: "", value: 0.4 },
+      { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 4, step: 0.5, unit: "squares", value: 0 },
+      { key: "weave", label: "Stems woven out of the code", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 30 },
+      { key: "markReal", label: "Outline it in the preview (not in the SVG)", type: "check", value: false },
+      { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+      { key: "level", label: "Error correction", type: "select", value: "M", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+    ] },
+    { group: "Vines", items: [
+      { key: "matchScale", label: "Vines the same size as the code's leaves and stems (slow to engrave)", type: "check", value: false },
+      { key: "vineStep", label: "Vine joint spacing (when matched)", type: "range", min: 1.5, max: 5, step: 0.25, unit: "× square", value: 2 },
+      { key: "vineScale", label: "Vine size (when not matched)", type: "range", min: 3, max: 20, step: 0.5, unit: "mm", value: 12 },
+      { key: "stemWidth", label: "Stem width (when not matched)", type: "range", min: 0.04, max: 0.3, step: 0.01, unit: "× vine", value: 0.09 },
+      { key: "leafSize", label: "Leaf size (when not matched)", type: "range", min: 0.4, max: 1.4, step: 0.05, unit: "× vine", value: 0.8 },
+      { key: "vineFill", label: "How much of the rim the vines cover", type: "range", min: 20, max: 100, step: 1, unit: "%", value: 85 },
+      { key: "leafAmount", label: "Leaves", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 45 },
+      { key: "redLeaves", label: "Red leaves", type: "range", min: 0, max: 60, step: 1, unit: "%", value: 14 },
+      { key: "ghosts", label: "Look-alike patches (can't be scanned)", type: "range", min: 0, max: 6, step: 1, unit: "", value: 2 },
+      { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 7 },
+    ] },
+    { group: "Look", items: [
+      { key: "green", label: "Leaf green", type: "color", value: "#3f8a4b" },
+      { key: "red", label: "Flower red", type: "color", value: "#d33a2c" },
+      { key: "stemColor", label: "Stem colour", type: "color", value: "#2f6b3a" },
+      { key: "cornerColor", label: "QR corner squares", type: "color", value: "#2a5cc4" },
+      { key: "plateColor", label: "Plate colour", type: "color", value: "#ffffff" },
+      { key: "cutLines", label: "Show cut lines (outer + inner circle)", type: "check", value: true },
+    ] },
+  ],
+  build(o) {
+    const v = buildVines(o);
+    const R = o.diameter / 2, rIn = R - o.rim;
+    const a = R - o.marginOut, b = rIn + o.marginIn;
+    const colors = { stem: o.stemColor, green: o.green, red: o.red, corners: o.cornerColor };
+    const read = vineScan(v, colors);
+    const half = v.box.s / 2 + v.box.quiet;
+    const fits = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, w]) => { const d = Math.hypot(v.box.x + u * half, v.box.y + w * half); return d <= a && d >= b; });
+    const ok = read === o.url;
+    const decoyReads = read == null ? 0 : v.decoyBoxes.filter((box) => vineScan({ ...v, box }, colors)).length;
+    const minutes = Math.round(ENGRAVE_REF.minutes * v.ink / ENGRAVE_REF.ink);
+    const status = [
+      read == null ? "Scan check unavailable (offline)" : ok ? "✓ The vine QR code scans in place" : "✗ The vine QR code doesn't scan with this layout: press Shuffle, or try bigger leaves, a bigger code or a wider clear border",
+      decoyReads ? `✗ ${decoyReads} look-alike patch(es) scan: press Shuffle` : `✓ Only one QR code on the plate${v.decoyBoxes.length ? ` (${v.decoyBoxes.length} look-alikes don't scan)` : ""}`,
+      minutes > 60 ? `⚠ About ${minutes} min to engrave: use bigger vines or fewer leaves / look-alikes` : "",
+      fits ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
+    ].filter(Boolean);
+    return {
+      R, rIn, clipOuter: Math.max(a, b + 0.5), clipInner: Math.min(b, a - 0.5),
+      layers: [
+        { id: "stems", fill: o.stemColor, d: v.L.stem },
+        { id: "leaves-green", fill: o.green, d: v.L.green },
+        { id: "leaves-red", fill: o.red, d: v.L.red },
+        { id: "qr-corner-squares", fill: o.cornerColor, d: v.L.corners },
+      ],
+      realBox: { x: v.box.x, y: v.box.y, s: v.box.s },
+      stats: `1 QR code (${v.m.n}×${v.m.n}, ${(v.box.q).toFixed(2)} mm per square) + ${v.counts.sets} look-alikes · ${v.counts.shapes} shapes · ${(v.ink / 1000).toFixed(1)} m of outline · engraving ≈ ${minutes} min (scaled from the 3 h of the earlier version)`,
+      status, warn: !fits || (read != null && !ok) || decoyReads > 0 || minutes > 60,
+    };
+  },
+};
+
+/* ---------------- designs 3 + 4: cane weave ----------------
+   Ported from plate design 6 ("QR cane weave"). Every dark module of a module grid is joined
+   to its dark neighbours by brown strips running across, down and on both diagonals, so the
+   light modules are the open holes of the weave. Each strip has a thin gap of plate colour
+   round it, so strips read as passing over each other, and at alternate crossings a short
+   piece of the lower strip is lifted on top (over-under). The QR's finder and alignment
+   squares are exact solid frames and blocks (scanners measure those).
+   Everything is built as plain polygons, so the download can merge it into ONE engrave shape
+   (gaps cut out) for the laser. The faint wood grain is preview only. */
+const CANE = { body: "#7a4a24", grain: "#835129", grain2: "#71431f" };
+const rectPoly = (ax, ay, bx, by, w) => {
+  const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L * w / 2, ny = (bx - ax) / L * w / 2;
+  return [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
+};
+const boxPoly = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const polysD = (ps) => ps.map((p) => "M" + p.map(([x, y]) => `${f2(x)} ${f2(y)}`).join("L") + "Z").join("");
+const polyLen = (ps) => ps.reduce((t, p) => t + p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + Math.hypot(b[0] - a[0], b[1] - a[1]); }, 0), 0);
+// a stable 0..1 number for a grid cell (so the texture doesn't change when other settings do)
+const cellHash = (r, c, seed) => {
+  let h = Math.imul(r * 374761393 + c * 668265263 + seed * 2147483647, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+
+// isD(r, c): is this module dark (and not part of a finder/alignment square)?
+// cell (r, c) has its centre at (x0 + (c + .5) m, y0 + (r + .5) m); r, c run over [r0, r1) x [c0, c1)
+// marks: finder frames + blocks, as { r, c, size } (top-left module and size in modules)
+function weave({ isD, m, x0, y0, r0, r1, c0, c1, marks }) {
+  const OFF = 100000, key = (r, c) => (r + OFF) * 2 * OFF + (c + OFF);
+  const unkey = (k) => [Math.floor(k / (2 * OFF)) - OFF, (k % (2 * OFF)) - OFF];
+  const dark = new Set();
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (isD(r, c)) dark.add(key(r, c));
+  const D = (r, c) => dark.has(key(r, c));
+  const ctr = (r, c) => [x0 + (c + 0.5) * m, y0 + (r + 0.5) * m];
+  // straight runs of dark modules in the four directions
+  const DIRS = { h: [0, 1], v: [1, 0], d1: [1, 1], d2: [1, -1] };
+  const runs = { h: [], v: [], d1: [], d2: [] }, inRun = { h: new Set(), v: new Set(), d1: new Set(), d2: new Set() };
+  for (const [name, [dr, dc]] of Object.entries(DIRS)) {
+    for (const k of dark) {
+      const [r, c] = unkey(k);
+      if (D(r - dr, c - dc)) continue;                       // start of a run only
+      let len = 1; while (D(r + dr * len, c + dc * len)) len++;
+      if (len < 2) continue;
+      runs[name].push([r, c, len]);
+      for (let i = 0; i < len; i++) inRun[name].add(key(r + dr * i, c + dc * i));
+    }
+  }
+  const W = { h: m * 0.56, v: m * 0.56, d1: m * 0.4, d2: m * 0.4 };
+  const EXT = { h: m * 0.32, v: m * 0.32, d1: m * 0.12, d2: m * 0.12 };
+  const GAP = m * 0.14;
+  const SIDE = { h: [0, 1], v: [1, 0], d1: [0.707, -0.707], d2: [0.707, 0.707] };
+  const layers = [];
+  // a set of strips: the gap (plate colour), the body, and (preview only) two dashed grain lines
+  const strips = (id, segs, w, side) => {
+    if (!segs.length) return;
+    layers.push({ id: id + "-gap", role: "gap", polys: segs.map(([a, b, c, d]) => rectPoly(a, b, c, d, w + GAP)) });
+    layers.push({ id, role: "body", polys: segs.map(([a, b, c, d]) => rectPoly(a, b, c, d, w)) });
+    const shift = (k) => segs.map(([a, b, c, d]) => `M${f2(a + side[0] * w * k)} ${f2(b + side[1] * w * k)}L${f2(c + side[0] * w * k)} ${f2(d + side[1] * w * k)}`).join("");
+    layers.push({ id: id + "-grain", role: "grain", stroke: CANE.grain, sw: w * 0.12, dash: `${f2(m * 0.7)} ${f2(m * 0.22)} ${f2(m * 0.2)} ${f2(m * 0.22)}`, d: shift(0.22) });
+    layers.push({ id: id + "-grain2", role: "grain", stroke: CANE.grain2, sw: w * 0.1, dash: `${f2(m * 0.3)} ${f2(m * 0.25)} ${f2(m * 0.9)} ${f2(m * 0.2)}`, d: shift(-0.24) });
+  };
+  for (const name of ["d1", "d2", "v", "h"]) {
+    const [dr, dc] = DIRS[name], e = EXT[name];
+    strips("strips-" + name, runs[name].map(([r, c, len]) => {
+      const [ax, ay] = ctr(r, c), [bx, by] = ctr(r + dr * (len - 1), c + dc * (len - 1));
+      const L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L;
+      return [ax - ux * e, ay - uy * e, bx + ux * e, by + uy * e];
+    }), W[name], SIDE[name]);
+  }
+  // over-under: at alternate crossings, lift a short piece of the strip that was drawn underneath
+  const liftV = [], liftD = [];
+  for (const k of inRun.h) {
+    const [r, c] = unkey(k), [x, y] = ctr(r, c);
+    if (inRun.v.has(k) && (r + c) % 2 === 0) liftV.push([x, y - m * 0.46, x, y + m * 0.46]);
+    for (const name of ["d1", "d2"]) if (inRun[name].has(k) && (r + c) % 2 !== 0) {
+      const [dr, dc] = DIRS[name], u = 0.3; liftD.push([x - dc * m * u, y - dr * m * u, x + dc * m * u, y + dr * m * u]);
+    }
+  }
+  strips("lift-v", liftV, W.v, SIDE.v);
+  strips("lift-d", liftD, W.d1, SIDE.d1);
+  // lone modules with no neighbours: a small knot of two crossed strips
+  const knots = [];
+  for (const k of dark) {
+    if (inRun.h.has(k) || inRun.v.has(k) || inRun.d1.has(k) || inRun.d2.has(k)) continue;
+    const [r, c] = unkey(k), [x, y] = ctr(r, c), a = m * 0.42;
+    knots.push([x - a, y, x + a, y], [x, y - a, x, y + a]);
+  }
+  strips("knots", knots, m * 0.5, [0, 1]);
+  // finder + alignment squares: exact solid frames around a solid block, with woven texture on top
+  const frames = [], grain = [], seams = [], crosses = [];
+  const tex = (x, y, w, h, dir) => {
+    if (dir === "h") { for (let t = y + m * 0.5; t < y + h; t += m) grain.push(`M${f2(x + m * 0.1)} ${f2(t)}L${f2(x + w - m * 0.1)} ${f2(t)}`); for (let t = y + m; t < y + h - m * 0.01; t += m) seams.push(`M${f2(x)} ${f2(t)}L${f2(x + w)} ${f2(t)}`); }
+    else { for (let t = x + m * 0.5; t < x + w; t += m) grain.push(`M${f2(t)} ${f2(y + m * 0.1)}L${f2(t)} ${f2(y + h - m * 0.1)}`); for (let t = x + m; t < x + w - m * 0.01; t += m) seams.push(`M${f2(t)} ${f2(y)}L${f2(t)} ${f2(y + h)}`); }
+  };
+  for (const { r, c, size } of marks) {
+    const x = x0 + c * m, y = y0 + r * m, S = size * m;
+    frames.push(boxPoly(x, y, S, m), boxPoly(x, y + S - m, S, m), boxPoly(x, y + m, m, S - 2 * m), boxPoly(x + S - m, y + m, m, S - 2 * m));
+    tex(x, y, S, m, "h"); tex(x, y + S - m, S, m, "h"); tex(x, y + m, m, S - 2 * m, "v"); tex(x + S - m, y + m, m, S - 2 * m, "v");
+    for (const [sx, sy] of [[x + m, y], [x + S - m, y], [x + m, y + S - m], [x + S - m, y + S - m]]) seams.push(`M${f2(sx)} ${f2(sy)}L${f2(sx)} ${f2(sy + m)}`);
+    const bs = size === 7 ? 3 : 1, bx = x + 2 * m, by = y + 2 * m;
+    frames.push(boxPoly(bx, by, bs * m, bs * m));
+    tex(bx, by, bs * m, bs * m, "h");
+    if (bs > 1) crosses.push(`M${f2(bx + m * 0.15)} ${f2(by + m * 0.15)}L${f2(bx + bs * m - m * 0.15)} ${f2(by + bs * m - m * 0.15)}M${f2(bx + bs * m - m * 0.15)} ${f2(by + m * 0.15)}L${f2(bx + m * 0.15)} ${f2(by + bs * m - m * 0.15)}`);
+  }
+  if (frames.length) {
+    layers.push({ id: "qr-squares", role: "body", polys: frames });
+    layers.push({ id: "qr-squares-grain", role: "grain", stroke: CANE.grain, sw: m * 0.14, dash: `${f2(m * 0.7)} ${f2(m * 0.22)} ${f2(m * 0.2)} ${f2(m * 0.22)}`, d: grain.join("") });
+    layers.push({ id: "qr-squares-seams", role: "grain", stroke: CANE.grain2, sw: m * 0.08, d: seams.join("") });
+    layers.push({ id: "qr-squares-cross", role: "grain", stroke: CANE.grain, sw: m * 0.4, d: crosses.join("") });
+  }
+  const bodies = layers.filter((l) => l.role === "body");
+  return { layers, dark: dark.size, shapes: bodies.reduce((t, l) => t + l.polys.length, 0), ink: bodies.reduce((t, l) => t + polyLen(l.polys), 0) };
+}
+
+// finder + alignment squares of a code with its top-left module at (r0, c0)
+function qrMarks(m, r0 = 0, c0 = 0) {
+  const n = m.n, version = (n - 17) / 4, out = [[0, 0, 7], [0, n - 7, 7], [n - 7, 0, 7]];
+  const al = ALIGN[version] || [];
+  for (const r of al) for (const c of al) {
+    if ((r < 9 && c < 9) || (r < 9 && c > n - 10) || (r > n - 10 && c < 9)) continue;
+    out.push([r - 2, c - 2, 5]);
+  }
+  return out.map(([r, c, size]) => ({ r: r0 + r, c: c0 + c, size }));
+}
+const inMark = (marks, r, c) => marks.some((k) => r >= k.r && r < k.r + k.size && c >= k.c && c < k.c + k.size);
+
+// turn weave layers into SVG layers (preview colours)
+function caneLayers(w, o) {
+  return w.layers.filter((l) => l.role !== "grain" || o.grain).map((l) => l.role === "grain"
+    ? { id: l.id, stroke: l.stroke, sw: l.sw, dash: l.dash, d: l.d }
+    : { id: l.id, fill: l.role === "gap" ? o.plateColor : o.strip, d: polysD(l.polys) });
+}
+
+// read the code back in place from the weave layers (drawn as they'd engrave)
+function caneScan(w, box, o) {
+  if (!window.jsQR) return null;
+  const { x0, y0, s, q } = box, pad = 4 * q, px = Math.max(4, 300 / s);
+  const size = Math.round((s + 2 * pad) * px);
+  scanCanvas.width = scanCanvas.height = size;
+  const x = scanCanvas.getContext("2d", { willReadFrequently: true });
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = o.plateColor; x.fillRect(0, 0, size, size);
+  x.setTransform(px, 0, 0, px, -(x0 - pad) * px, -(y0 - pad) * px);
+  for (const l of w.layers) {
+    if (l.role === "grain") continue;
+    x.fillStyle = l.role === "gap" ? o.plateColor : o.strip;
+    x.fill(new Path2D(polysD(l.polys)));
+  }
+  return jsQR(x.getImageData(0, 0, size, size).data, size, size)?.data || "";
+}
+
+// merge all the weave shapes into one engrave shape for the laser: strips add, gaps cut out, in
+// drawing order, then the result is cut to the engrave area (the rim ring, or the whole plate).
+// Uses Clipper, which works in whole micrometres, so overlapping strip edges can't trip it up.
+function flattenWeave(w, outerR, innerR = 0) {
+  const CL = window.ClipperLib;
+  if (!CL) throw new Error("the shape-merging library didn't load (are you offline?)");
+  const UM = 1000;   // micrometres per mm
+  const toPath = (p) => p.map(([x, y]) => ({ X: Math.round(x * UM), Y: Math.round(y * UM) }));
+  const run = (type, subj, clip) => {
+    const c = new CL.Clipper(), sol = new CL.Paths();
+    c.AddPaths(subj, CL.PolyType.ptSubject, true);
+    if (clip.length) c.AddPaths(clip, CL.PolyType.ptClip, true);
+    c.Execute(type, sol, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+    return sol;
+  };
+  // every shape is made clockwise in Clipper's terms, so overlaps add up under the nonzero rule
+  const norm = (paths) => paths.map((p) => (CL.Clipper.Orientation(p) ? p : p.slice().reverse()));
+  // work in square tiles (a big rim has tens of thousands of strips), then join the tiles up
+  const T = 12 * UM, ops = w.layers.filter((l) => l.role !== "grain" && l.polys.length);
+  const tiles = new Map();
+  ops.forEach((l, li) => {
+    for (const p of norm(l.polys.map(toPath))) {
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      for (const { X, Y } of p) { a = Math.min(a, X); b = Math.min(b, Y); c = Math.max(c, X); d = Math.max(d, Y); }
+      for (let j = Math.floor(b / T); j <= Math.floor(d / T); j++) for (let i = Math.floor(a / T); i <= Math.floor(c / T); i++) {
+        const k = i + "," + j; if (!tiles.has(k)) tiles.set(k, ops.map(() => []));
+        tiles.get(k)[li].push(p);
+      }
+    }
+  });
+  let res = [];
+  for (const [k, per] of tiles) {
+    const [i, j] = k.split(",").map(Number);
+    let t = [];
+    ops.forEach((l, li) => {
+      const ps = per[li]; if (!ps.length) return;
+      t = l.role === "gap" ? (t.length ? run(CL.ClipType.ctDifference, t, ps) : t) : run(CL.ClipType.ctUnion, t.concat(ps), []);
+    });
+    if (!t.length) continue;
+    const sq = [{ X: i * T, Y: j * T }, { X: (i + 1) * T, Y: j * T }, { X: (i + 1) * T, Y: (j + 1) * T }, { X: i * T, Y: (j + 1) * T }];
+    res = res.concat(run(CL.ClipType.ctIntersection, t, norm([sq])));
+  }
+  res = run(CL.ClipType.ctUnion, res, []);   // join the tiles (removes the seams)
+  const ring = (r) => Array.from({ length: 720 }, (_, i) => { const a = i / 720 * 2 * Math.PI; return { X: Math.round(Math.cos(a) * r * UM), Y: Math.round(Math.sin(a) * r * UM) }; });
+  res = run(CL.ClipType.ctIntersection, res, norm([ring(outerR)]));
+  if (innerR > 0) res = run(CL.ClipType.ctDifference, res, norm([ring(innerR)]));
+  let d = "", ink = 0;
+  for (const p of res) {
+    d += "M" + p.map(({ X, Y }) => `${f2(X / UM)} ${f2(Y / UM)}`).join("L") + "Z";
+    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; ink += Math.hypot(b.X - a.X, b.Y - a.Y) / UM; }
+  }
+  return { d, ink, shapes: res.length };
+}
+
+const caneLook = (strip, plate) => [
+  { key: "strip", label: "Cane colour", type: "color", value: strip },
+  { key: "plateColor", label: "Plate colour", type: "color", value: plate },
+  { key: "grain", label: "Wood grain on the strips (preview only)", type: "check", value: true },
+  { key: "laserReady", label: "Download for the laser: merge into one engrave shape (gaps cut out)", type: "check", value: true },
+  { key: "cutLines", label: "Show cut lines", type: "check", value: true },
+];
+
+/* design 3: the cane weave on the rim. One real QR code woven in; the rest of the rim is woven
+   from QR-like texture at the same module size as the code's inside, with a regular cane lattice
+   along the outer and inner edges. */
+const DESIGN_CANE_RIM = {
+  id: 3, weave: true, name: "Cane weave rim", desc: "The rim woven like cane, from QR-sized texture with lattice edges. One real QR code is woven in.",
+  controls: [
+    { group: "Plate", items: [
+      { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+      { key: "rim", label: "Rim width", type: "range", min: 10, max: 90, step: 1, unit: "mm", value: 42 },
+      { key: "marginOut", label: "Gap at outer edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+      { key: "marginIn", label: "Gap at inner edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+    ] },
+    { group: "QR code", items: [
+      { key: "realAt", label: "Position around the rim", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+      { key: "qrSize", label: "QR size", type: "range", min: 20, max: 60, step: 0.5, unit: "mm", value: 34 },
+      { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 4, step: 1, unit: "squares", value: 1 },
+      { key: "markReal", label: "Outline it in the preview (not in the SVG)", type: "check", value: false },
+      { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+      { key: "level", label: "Error correction", type: "select", value: "M", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+    ] },
+    { group: "Weave", items: [
+      { key: "band", label: "Lattice along the edges", type: "range", min: 0, max: 10, step: 1, unit: "squares", value: 3 },
+      { key: "density", label: "Strips in the QR-like texture", type: "range", min: 30, max: 75, step: 1, unit: "%", value: 50 },
+      { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 21 },
+    ] },
+    { group: "Look", items: caneLook(CANE.body, "#fbf8f1") },
+  ],
+  build(o) {
+    const R = o.diameter / 2, rIn = R - o.rim;
+    const m = qrMatrix(o.url, o.level), n = m.n, s = o.qrSize, q = s / n;
+    const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn, halfBox = s / 2 + o.quiet * q;
+    const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
+    const cDist = cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
+    const ang = o.realAt * Math.PI / 180, ox = cDist * Math.cos(ang), oy = cDist * Math.sin(ang);
+    const x0 = ox - s / 2, y0 = oy - s / 2;
+    const marks = qrMarks(m);
+    const Q = o.quiet;
+    const isD = (r, c) => {
+      if (r >= 0 && r < n && c >= 0 && c < n) return m.dark[r][c] && !inMark(marks, r, c);
+      if (r >= -Q && r < n + Q && c >= -Q && c < n + Q) return false;          // clear border
+      const d = Math.hypot(x0 + (c + 0.5) * q, y0 + (r + 0.5) * q);
+      if (d > edgeOut - q * 0.5 || d < edgeIn + q * 0.5) return false;
+      if (d > edgeOut - o.band * q || d < edgeIn + o.band * q) return !((r & 1) === 0 && (c & 1) === 0);   // lattice edge
+      return cellHash(r, c, o.seed) * 100 < o.density;                           // QR-like texture
+    };
+    const r0 = Math.floor((-R - y0) / q) - 1, r1 = Math.ceil((R - y0) / q) + 1, c0 = Math.floor((-R - x0) / q) - 1, c1 = Math.ceil((R - x0) / q) + 1;
+    const w = weave({ isD, m: q, x0, y0, r0, r1, c0, c1, marks });
+    const box = { x0, y0, s, q };
+    const read = caneScan(w, box, o);
+    const ok = read === o.url;
+    const fits = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => { const d = Math.hypot(ox + u * halfBox, oy + v * halfBox); return d <= edgeOut + 0.01 && d >= edgeIn - 0.01; });
+    const minutes = Math.round(ENGRAVE_REF.minutes * w.ink / ENGRAVE_REF.ink);
+    return {
+      R, rIn, clipOuter: Math.max(edgeOut, edgeIn + 0.5), clipInner: Math.min(edgeIn, edgeOut - 0.5),
+      layers: caneLayers(w, o), weave: w,
+      realBox: { x: ox, y: oy, s },
+      stats: `1 QR code (${n}×${n}, ${q.toFixed(2)} mm per square) · ${w.dark} woven squares · ${w.shapes} strips · engraving very roughly ${minutes} min (before merging; scaled from the 3 h vine version)`,
+      status: [
+        read == null ? "Scan check unavailable (offline)" : ok ? "✓ The woven QR code scans in place" : "✗ The woven QR code doesn't scan: press Shuffle, or try a bigger code or a wider clear border",
+        "✓ Only one QR code on the plate (the texture has no corner squares)",
+        fits ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
+      ].filter(Boolean),
+      warn: !fits || (read != null && !ok),
+    };
+  },
+};
+
+/* design 4: plate design 6 ("QR cane weave") recreated at real size: one big QR covering the
+   whole plate, woven in cane, with a regular cane lattice (a hole on every other square) round it. */
+const DESIGN_CANE_PLATE = {
+  id: 4, weave: true, name: "QR cane weave", desc: "Plate design 6 recreated: one big QR woven like a brown cane lattice, covering the whole plate.",
+  controls: [
+    { group: "Plate", items: [
+      { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+      { key: "border", label: "Border ring round the edge", type: "check", value: true },
+      { key: "borderColor", label: "Border ring colour", type: "color", value: "#9c9a95" },
+    ] },
+    { group: "QR code", items: [
+      { key: "qrShare", label: "QR size", type: "range", min: 40, max: 72, step: 0.5, unit: "% of plate", value: 65.3 },
+      { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 6, step: 1, unit: "squares", value: 3 },
+      { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+      { key: "level", label: "Error correction", type: "select", value: "H", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+    ] },
+    { group: "Weave", items: [
+      { key: "lattice", label: "Cane lattice round the code", type: "check", value: true },
+      { key: "handmade", label: "Hand-made glaze look (preview only)", type: "check", value: true },
+    ] },
+    { group: "Look", items: caneLook(CANE.body, "#fbf8f1") },
+  ],
+  build(o) {
+    const R = o.diameter / 2, k = R / 490;          // the original was drawn on a plate of radius 490
+    const m = qrMatrix(o.url, o.level), n = m.n, s = o.diameter * o.qrShare / 100, q = s / n;
+    const x0 = -s / 2, y0 = -s / 2, marks = qrMarks(m), Q = o.quiet;
+    const K = Math.ceil((R - s / 2) / q) + 2;
+    const isD = (r, c) => {
+      if (r >= 0 && r < n && c >= 0 && c < n) return m.dark[r][c] && !inMark(marks, r, c);
+      if (r >= -Q && r < n + Q && c >= -Q && c < n + Q) return false;          // quiet zone stays clear
+      return o.lattice && Math.hypot(x0 + (c + 0.5) * q, y0 + (r + 0.5) * q) < R - q * 0.9 && !((r & 1) === 0 && (c & 1) === 0);
+    };
+    const w = weave({ isD, m: q, x0, y0, r0: -K, r1: n + K, c0: -K, c1: n + K, marks });
+    const read = caneScan(w, { x0, y0, s, q }, o);
+    const ok = read === o.url;
+    const layers = caneLayers(w, o);
+    // border ring (the original: 8 units wide, just inside the edge)
+    if (o.border) layers.push({ id: "border-ring", fill: o.borderColor, rule: "evenodd", d: circle(0, 0, R - 0.5 * k) + circle(0, 0, R - 8.5 * k), keep: true });
+    // the original's hand-made finish (scaled from its 1000-unit plate to mm)
+    const filter = o.handmade ? `<filter id="handmade" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="${f2(0.03 / k)}" numOctaves="2" seed="5" result="w"/>
+<feDisplacementMap in="SourceGraphic" in2="w" scale="${f2(1.2 * k)}" xChannelSelector="R" yChannelSelector="G" result="d"/>
+<feTurbulence type="fractalNoise" baseFrequency="${f2(0.75 / k)}" numOctaves="1" seed="8" result="n1"/>
+<feColorMatrix in="n1" type="matrix" values="0 0 0 0 .3  0 0 0 0 .24  0 0 0 0 .18  .14 0 0 0 -.06" result="grain"/>
+<feTurbulence type="fractalNoise" baseFrequency="${f2(0.007 / k)}" numOctaves="2" seed="10" result="n2"/>
+<feColorMatrix in="n2" type="matrix" values="0 0 0 0 .55  0 0 0 0 .5  0 0 0 0 .42  .11 0 0 0 -.04" result="pool"/>
+<feComposite in="grain" in2="d" operator="in" result="grainIn"/><feComposite in="pool" in2="d" operator="in" result="poolIn"/>
+<feMerge><feMergeNode in="d"/><feMergeNode in="poolIn"/><feMergeNode in="grainIn"/></feMerge></filter>` : "";
+    const minutes = Math.round(ENGRAVE_REF.minutes * w.ink / ENGRAVE_REF.ink);
+    return {
+      R, rIn: 0, clipOuter: R, clipInner: 0, wholePlate: true, plateFill: o.plateColor,
+      layers, weave: w, filter,
+      realBox: { x: 0, y: 0, s },
+      stats: `1 QR code (${n}×${n}, ${q.toFixed(2)} mm per square) · ${w.dark} woven squares · ${w.shapes} strips · engraving very roughly ${minutes} min (before merging)`,
+      status: [read == null ? "Scan check unavailable (offline)" : ok ? "✓ The woven QR code scans" : "✗ The woven QR code doesn't scan: make it bigger or use a wider clear border"],
+      warn: read != null && !ok,
+    };
+  },
+};
+
+/* ---------------- design 5: pixel checkers ----------------
+   The rim is split into square blocks (big blocks split into smaller ones at random), and each
+   block gets its own pixel pattern: big / medium / fine checkerboards, solid blocks with tiny
+   holes, fields of little crosses, or nothing. Toward the inner edge the pattern breaks up into
+   scattered crosses. Everything sits on the QR code's own square grid, so the one real QR code
+   (at the bottom) reads as just another checker block. One colour, all straight edges. */
+const rectD = (x, y, w, h) => `M${f2(x)} ${f2(y)}h${f2(w)}v${f2(h)}h${f2(-w)}Z`;
+const plusD = (cx, cy, s, t) => {   // a plus sign s wide with arms t thick, centred on cx, cy
+  const a = s / 2, b = t / 2;
+  return `M${f2(cx - b)} ${f2(cy - a)}h${f2(t)}v${f2(a - b)}h${f2(a - b)}v${f2(t)}h${f2(-(a - b))}v${f2(a - b)}h${f2(-t)}v${f2(-(a - b))}h${f2(-(a - b))}v${f2(-t)}h${f2(a - b)}Z`;
+};
+const crossD = (cx, cy, s, t) => {  // an x: a plus turned 45°
+  const pts = [], a = s / 2, b = t / 2;
+  for (const [x, y] of [[-b, -a], [b, -a], [b, -b], [a, -b], [a, b], [b, b], [b, a], [-b, a], [-b, b], [-a, b], [-a, -b], [-b, -b]]) {
+    pts.push([cx + (x - y) * 0.7071, cy + (x + y) * 0.7071]);
+  }
+  return "M" + pts.map(([x, y]) => `${f2(x)} ${f2(y)}`).join("L") + "Z";
+};
+
+const DESIGN_PIXEL = {
+  id: 5, name: "Pixel checkers", desc: "Blue pixel blocks: checkerboards at three sizes, dotted solids and little crosses. The QR code is one more checker block.",
+  controls: [
+    { group: "Plate", items: [
+      { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+      { key: "rim", label: "Rim width", type: "range", min: 10, max: 90, step: 1, unit: "mm", value: 42 },
+      { key: "marginOut", label: "Gap at outer edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+      { key: "marginIn", label: "Gap at inner edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+    ] },
+    { group: "QR code", items: [
+      { key: "realAt", label: "Position around the rim", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+      { key: "qrSize", label: "QR size", type: "range", min: 20, max: 60, step: 0.5, unit: "mm", value: 34 },
+      { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 4, step: 1, unit: "squares", value: 1 },
+      { key: "markReal", label: "Outline it in the preview (not in the SVG)", type: "check", value: false },
+      { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+      { key: "level", label: "Error correction", type: "select", value: "M", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+    ] },
+    { group: "Blocks", items: [
+      { key: "block", label: "Biggest block", type: "range", min: 4, max: 32, step: 4, unit: "squares", value: 16 },
+      { key: "split", label: "Split into smaller blocks", type: "range", min: 0, max: 90, step: 1, unit: "%", value: 50 },
+      { key: "wBig", label: "Big checkers", type: "range", min: 0, max: 10, step: 1, unit: "", value: 5 },
+      { key: "wMid", label: "Medium checkers (QR size)", type: "range", min: 0, max: 10, step: 1, unit: "", value: 2 },
+      { key: "wFine", label: "Fine checkers", type: "range", min: 0, max: 10, step: 1, unit: "", value: 2 },
+      { key: "wSolid", label: "Solid blocks with tiny holes", type: "range", min: 0, max: 10, step: 1, unit: "", value: 6 },
+      { key: "wCross", label: "Little crosses", type: "range", min: 0, max: 10, step: 1, unit: "", value: 2 },
+      { key: "wEmpty", label: "Empty blocks", type: "range", min: 0, max: 10, step: 1, unit: "", value: 5 },
+      { key: "dissolve", label: "Breaks up into scattered crosses at the inner edge", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 35 },
+      { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 8 },
+    ] },
+    { group: "Look", items: [
+      { key: "ink", label: "Engrave colour", type: "color", value: "#2323a6" },
+      { key: "plateColor", label: "Plate colour", type: "color", value: "#f1f2fb" },
+      { key: "cutLines", label: "Show cut lines (outer + inner circle)", type: "check", value: true },
+    ] },
+  ],
+  build(o) {
+    INK = 0;
+    const rand = rng(o.seed * 31 + 7);
+    const R = o.diameter / 2, rIn = R - o.rim;
+    const m = qrMatrix(o.url, o.level), n = m.n, s = o.qrSize, q = s / n;
+    const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn, halfBox = s / 2 + o.quiet * q;
+    const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
+    const cDist = cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
+    const ang = o.realAt * Math.PI / 180, ox = cDist * Math.cos(ang), oy = cDist * Math.sin(ang);
+    const x0 = ox - s / 2, y0 = oy - s / 2;
+    // module coords (u across, v down, in squares from the code's top-left) -> mm
+    const X = (u) => x0 + u * q, Y = (v) => y0 + v * q;
+    const Q = o.quiet;
+    // the pattern has its own pixel size P (design 6 makes it bigger); its grid starts at the code's top-left
+    const P = q * (o.scale || 1), PX = (u) => x0 + u * P, PY = (v) => y0 + v * P;
+    const bx0 = x0 - Q * q, bx1 = x0 + (n + Q) * q, by0 = y0 - Q * q, by1 = y0 + (n + Q) * q;
+    // a square area (in pattern pixels) is usable if it's fully on the rim and clear of the code
+    const ok = (u, v, w, h = w) => {
+      if (PX(u) < bx1 - 1e-6 && PX(u + w) > bx0 + 1e-6 && PY(v) < by1 - 1e-6 && PY(v + h) > by0 + 1e-6) return false;
+      for (const [a, b] of [[u, v], [u + w, v], [u, v + h], [u + w, v + h]]) {
+        const d = Math.hypot(PX(a), PY(b)); if (d > edgeOut || d < edgeIn) return false;
+      }
+      return true;
+    };
+    const band = edgeOut - edgeIn;
+    // 1 at the rim's inner edge, where the pattern breaks up
+    const innerness = (u, v) => 1 - Math.min(1, (Math.hypot(PX(u), PY(v)) - edgeIn) / band);
+    let d = "", sd = "", shapes = 0;   // sd = solid areas (nonzero fill, holes drawn the other way round)
+    const rect = (u, v, w, h = w) => { d += rectD(PX(u), PY(v), w * P, h * P); INK += 2 * (w + h) * P; shapes++; };
+    const hole = (u, v, w) => { sd += `M${f2(PX(u))} ${f2(PY(v))}v${f2(w * P)}h${f2(w * P)}v${f2(-w * P)}Z`; INK += 4 * w * P; shapes++; };   // drawn anticlockwise: cuts a hole
+    const plus = (u, v, w, turn) => { d += (turn ? crossD : plusD)(PX(u + w / 2), PY(v + w / 2), w * P * 0.9, w * P * 0.3); INK += 4.4 * w * P; shapes++; };
+
+    // block styles
+    const checker = (u, v, size, cell) => {
+      const phase = rand() < 0.5 ? 0 : 1;
+      for (let j = 0; j < size / cell; j++) for (let i = 0; i < size / cell; i++) {
+        if ((i + j + phase) % 2) continue;
+        const a = u + i * cell, b = v + j * cell; if (ok(a, b, cell)) rect(a, b, cell);
+      }
+    };
+    const solidCells = new Set();
+    const solid = (u, v, size) => {
+      // solid squares are collected and merged with neighbouring solid blocks at the end
+      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (ok(u + i, v + j, 1)) solidCells.add((v + j) + "," + (u + i));
+      const every = rand() < 0.3 ? 2 : 3;
+      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+        if (i % every || j % every || !ok(u + i, v + j, 1)) continue;
+        hole(u + i + 0.35, v + j + 0.35, 0.3);
+      }
+    };
+    const crosses = (u, v, size, chance = 1) => {
+      const turn = rand() < 0.4, step = rand() < 0.5 ? 1 : 2;
+      for (let j = 0; j < size; j += step) for (let i = 0; i < size; i += step) {
+        if (rand() > chance || !ok(u + i, v + j, 1)) continue;
+        plus(u + i, v + j, 1, turn);
+      }
+    };
+    const leaf = (u, v, size) => {
+      // near the inner edge the pattern breaks up into scattered crosses
+      const inner = innerness(u + size / 2, v + size / 2);
+      if (rand() * 100 < o.dissolve * Math.max(0, inner - 0.45) * 2.2) return crosses(u, v, size, 0.18 + 0.3 * (1 - inner));
+      const opts2 = [
+        // fine checkers and crosses are small accents: only in small blocks
+        ["big", size >= 4 ? o.wBig : 0], ["mid", o.wMid], ["fine", size <= 4 ? o.wFine : 0], ["solid", o.wSolid], ["cross", size <= 4 ? o.wCross : 0], ["empty", o.wEmpty],
+      ];
+      let t = rand() * opts2.reduce((a, [, w]) => a + w, 0), pick = "empty";
+      for (const [name, w] of opts2) { if ((t -= w) < 0) { pick = name; break; } }
+      if (pick === "big") checker(u, v, size, size >= 8 && rand() < 0.4 ? 4 : 2);
+      else if (pick === "mid") checker(u, v, size, 1);
+      else if (pick === "fine") checker(u, v, size, 0.5);
+      else if (pick === "solid") solid(u, v, size);
+      else if (pick === "cross") crosses(u, v, size);
+    };
+    const split = (u, v, size) => {
+      // is any of this block on the rim?
+      const corners = [[u, v], [u + size, v], [u, v + size], [u + size, v + size], [u + size / 2, v + size / 2]].map(([a, b]) => Math.hypot(PX(a), PY(b)));
+      if (Math.min(...corners) > edgeOut + size * P || Math.max(...corners) < edgeIn - size * P) return;
+      if (size > 2 && rand() * 100 < o.split) { const h = size / 2; split(u, v, h); split(u + h, v, h); split(u, v + h, h); split(u + h, v + h, h); }
+      else leaf(u, v, size);
+    };
+    // blocks line up with the code (block 0,0 starts at its top-left) and cover the whole plate
+    const B = o.block;
+    for (let j = Math.floor((-R - y0) / P / B) - 1; j <= Math.ceil((R - y0) / P / B); j++)
+      for (let i = Math.floor((-R - x0) / P / B) - 1; i <= Math.ceil((R - x0) / P / B); i++) split(i * B, j * B, B);
+
+    // all solid squares: runs along each row, and runs that match the row above make one taller rectangle
+    {
+      const rows = new Map();
+      for (const k of solidCells) { const [v, u] = k.split(",").map(Number); if (!rows.has(v)) rows.set(v, []); rows.get(v).push(u); }
+      const vs = [...rows.keys()].sort((p, q2) => p - q2);
+      let open = new Map(), prevV = null;
+      // drawn as touching rectangles, but only the outline of the whole solid area is engraved as an edge
+      const close = (k, v0, vEnd) => { const [a2, b2] = k.split(",").map(Number); sd += rectD(PX(a2), PY(v0), (b2 - a2) * P, (vEnd - v0) * P + 0.02); shapes++; };   // a hair of overlap hides the seams
+      for (const k of solidCells) { const [v, u] = k.split(",").map(Number); for (const [dv, du] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (!solidCells.has((v + dv) + "," + (u + du))) INK += P; }
+      for (const v of vs) {
+        const us = rows.get(v).sort((p, q2) => p - q2), runs = new Set();
+        let s0 = us[0], prev = us[0];
+        for (let i = 1; i <= us.length; i++) { if (i < us.length && us[i] === prev + 1) { prev = us[i]; continue; } runs.add(s0 + "," + (prev + 1)); if (i < us.length) s0 = prev = us[i]; }
+        const contiguous = prevV === v - 1, next = new Map();
+        for (const [k, v0] of open) if (!contiguous || !runs.has(k)) close(k, v0, prevV + 1);
+        for (const k of runs) next.set(k, contiguous && open.has(k) ? open.get(k) : v);
+        open = next; prevV = v;
+      }
+      for (const [k, v0] of open) close(k, v0, prevV + 1);
+    }
+    // the real QR code: its dark squares as merged runs, corner squares as rings
+    let qd = "";
+    for (let r = 0; r < n; r++) {
+      let start = null;
+      for (let c = 0; c <= n; c++) {
+        const dark = c < n && m.dark[r][c];
+        if (dark && start === null) start = c;
+        if (!dark && start !== null) { qd += rectD(X(start), Y(r), (c - start) * q, q); INK += 2 * (c - start + 1) * q; shapes++; start = null; }
+      }
+    }
+    const layers = [
+      { id: "pixels", fill: o.ink, d },
+      { id: "solid-blocks", fill: o.ink, d: sd },
+      { id: "qr-code", fill: o.ink, d: qd },
+    ];
+    // check the code reads in place, pixels around it included
+    let read = null;
+    if (window.jsQR) {
+      const pad = 4 * q, px = Math.max(4, 300 / s), size = Math.round((s + 2 * pad) * px);
+      scanCanvas.width = scanCanvas.height = size;
+      const x = scanCanvas.getContext("2d", { willReadFrequently: true });
+      x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = o.plateColor; x.fillRect(0, 0, size, size);
+      x.setTransform(px, 0, 0, px, -(x0 - pad) * px, -(y0 - pad) * px);
+      x.fillStyle = o.ink; x.fill(new Path2D(d)); x.fill(new Path2D(sd)); x.fill(new Path2D(qd));
+      read = jsQR(x.getImageData(0, 0, size, size).data, size, size)?.data || "";
+    }
+    const good = read === o.url;
+    const fits = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => { const dd = Math.hypot(ox + u * halfBox, oy + v * halfBox); return dd <= edgeOut + 0.01 && dd >= edgeIn - 0.01; });
+    const minutes = Math.round(ENGRAVE_REF.minutes * INK / ENGRAVE_REF.ink);
+    return {
+      R, rIn, clipOuter: Math.max(edgeOut, edgeIn + 0.5), clipInner: Math.min(edgeIn, edgeOut - 0.5),
+      layers, realBox: { x: ox, y: oy, s },
+      stats: `1 QR code (${n}×${n}, ${q.toFixed(2)} mm per square) · ${shapes} shapes · ${(INK / 1000).toFixed(1)} m of outline · engraving ≈ ${minutes} min (scaled from the 3 h vine version)`,
+      status: [
+        read == null ? "Scan check unavailable (offline)" : good ? "✓ The QR code scans in place" : "✗ The QR code doesn't scan with this layout: press Shuffle or widen the clear border",
+        "✓ Only one QR code on the plate (the blocks have no corner squares)",
+        fits ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
+        minutes > 60 ? `⚠ About ${minutes} min to engrave: use fewer fine checkers / crosses, more big checkers or empty blocks` : "",
+      ].filter(Boolean),
+      warn: !fits || (read != null && !good) || minutes > 60,
+    };
+  },
+};
+
+/* design 6: design 5 with everything but the QR code bigger: the same rim and the same
+   size QR code, but the pixel blocks around it use bigger pixels. */
+const DESIGN_PIXEL_BIG = {
+  id: 6, name: "Pixel checkers, big", desc: "Design 5 with bigger pixel blocks round the rim. The QR code stays the same size.",
+  controls: DESIGN_PIXEL.controls.map((g) => g.group !== "Blocks" ? g : { ...g, items: [
+    { key: "scale", label: "Pattern pixel size", type: "range", min: 1, max: 6, step: 0.25, unit: "× a QR square", value: 2.5 },
+    ...g.items.map((c) => c.key === "block" ? { ...c, value: 8, label: "Biggest block (in pattern pixels)" } : c),
+  ] }),
+  build(o) { return DESIGN_PIXEL.build(o); },
+};
+
+/* ---------------- design 7: retro pixel food ----------------
+   Pixel-art food (ramen, steak, onigiri, fried egg, cookie, drumstick, sushi, pizza, apple) round
+   the rim, drawn like retro game sprites, but as OUTLINES only: the edge of each food and of the
+   parts inside it, traced along one shared pixel grid (stepped edges, no brick fill).
+   In the download the food outlines and the QR code + stepped path are separate layers
+   (separate <g> groups, separate colours). A red stepped path winds round the rim behind them and a faint pixel
+   grid fills the background (both optional). The QR code is drawn in the same red pixels.
+   Every pixel belongs to exactly one colour, so nothing overlaps: each colour can be its own
+   laser layer. */
+
+// a sprite is drawn on a small grid of SHAPES, not coloured pixels: every blob() is its own shape
+// (bowl, noodles, egg...), later shapes drawn over earlier ones. g[y][x] = the shape a pixel belongs
+// to (0 = empty). The laser then only draws OUTLINES: the food's outer edge and the edges between the
+// shapes inside it, traced along the pixel grid so the retro stepped look stays (no brick fill).
+// line() = a real vector line (chopsticks, grill marks); set() = a small detail (sesame, shine, chips).
+function makeSprite(w, h, draw) {
+  const g = Array.from({ length: h }, () => Array(w).fill(0));
+  const occ = Array.from({ length: h }, () => Array(w).fill(false));   // every pixel the food uses
+  const segs = [];
+  let next = 1;
+  const dot = {};   // details of one kind share a shape, so touching ones merge (e.g. the bowl's dashes)
+  const set = (x, y, v = "a") => { if (x >= 0 && y >= 0 && x < w && y < h) { g[y][x] = (dot[v] ||= next++); occ[y][x] = true; } };
+  const blob = (inside) => {
+    const id = next++;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(x + 0.5, y + 0.5)) { g[y][x] = id; occ[y][x] = true; }
+  };
+  const ell = (cx, cy, rx, ry) => (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  const tri = (p) => (x, y) => {
+    let s = 0;
+    for (let i = 0; i < 3; i++) { const [ax, ay] = p[i], [bx, by] = p[(i + 1) % 3]; s += Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax)); }
+    return Math.abs(s) === 3;
+  };
+  const seg = (ax, ay, bx, by, r) => (x, y) => {
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy) <= r;
+  };
+  const line = (x0, y0, x1, y1) => {   // a vector line through the pixel centres
+    segs.push([x0 + 0.5, y0 + 0.5, x1 + 0.5, y1 + 0.5]);
+    let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+    for (;;) { if (x0 >= 0 && y0 >= 0 && x0 < w && y0 < h) occ[y0][x0] = true; if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+  };
+  const or = (...fs) => (x, y) => fs.some((fn) => fn(x, y));
+  const and = (...fs) => (x, y) => fs.every((fn) => fn(x, y));
+  draw({ set, blob, ell, tri, seg, line, or, and });
+  return { w, h, g, occ, segs };
+}
+
+// The outline of labelled pixel shapes: every pixel edge between two different shapes (or a shape and
+// the background), joined into long straight runs. Each edge is drawn once, so the laser never
+// goes over the same line twice. Returns the path and its length (mm).
+function traceOutlines(lab, PX, PY, P) {
+  const L = (i, j) => lab.get(i + "," + j) || "";
+  const hE = new Map(), vE = new Map();   // y -> x cells with an edge along it; x -> y cells
+  const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  for (const [k, v] of lab) {
+    const [i, j] = k.split(",").map(Number);
+    if (L(i, j - 1) !== v) add(hE, j, i);           // top edge
+    if (!lab.has(i + "," + (j + 1))) add(hE, j + 1, i);   // bottom edge against the background
+    if (L(i - 1, j) !== v) add(vE, i, j);           // left edge
+    if (!lab.has((i + 1) + "," + j)) add(vE, i + 1, j);   // right edge against the background
+  }
+  let d = "", len = 0;
+  const runs = (m, emit) => { for (const [k, list] of m) { const a = [...new Set(list)].sort((x, y) => x - y); let st = a[0], pr = a[0];
+    for (let n = 1; n <= a.length; n++) { if (n < a.length && a[n] === pr + 1) { pr = a[n]; continue; } emit(k, st, pr + 1); if (n < a.length) st = pr = a[n]; } } };
+  runs(hE, (j, a, b) => { d += `M${f2(PX(a))} ${f2(PY(j))}H${f2(PX(b))}`; len += (b - a) * P; });
+  runs(vE, (i, a, b) => { d += `M${f2(PX(i))} ${f2(PY(a))}V${f2(PY(b))}`; len += (b - a) * P; });
+  return { d, len };
+}
+
+const FOOD_SPRITES = {
+  ramen: () => makeSprite(19, 16, ({ blob, ell, and, line, set }) => {
+    blob(and(ell(9.5, 7.5, 9, 7.5), (x, y) => y >= 7.5));              // bowl
+    blob((x, y) => x >= 6 && x <= 13 && y >= 14 && y <= 16);             // foot
+    blob(ell(9.5, 7.6, 7.8, 2.6));                                       // noodles
+    blob(ell(6, 6.2, 2.3, 1.7));                                         // half egg
+    set(6, 6, "a");
+    for (let x = 2; x <= 16; x++) if (x % 3) set(x, 11, "a");          // bowl pattern
+    for (const [x, y] of [[9, 7], [11, 6], [12, 8], [14, 7], [10, 9]]) set(x, y, "a");
+    line(11, 0, 15, 7); line(13, 0, 17, 6);                              // chopsticks
+  }),
+  steak: () => makeSprite(21, 13, ({ blob, ell, line }) => {
+    blob(ell(10.5, 7, 10.3, 5.8));                                       // plate
+    blob(ell(9.5, 6.5, 6.5, 3.8));                                       // steak
+    line(6, 5, 8, 8); line(9, 4, 12, 8); line(12, 4, 14, 6);             // grill marks
+    blob(ell(17, 7, 1.8, 1.8)); blob(ell(15.5, 9.8, 1.5, 1.4));          // greens
+  }),
+  onigiri: () => makeSprite(16, 15, ({ blob, tri, set }) => {
+    blob(tri([[8, 0], [16, 14], [0, 14]]));
+    blob((x, y) => x >= 4.5 && x <= 11.5 && y >= 9 && y <= 15, true);   // nori
+    for (const [x, y] of [[7, 5], [9, 6], [6, 8]]) set(x, y, "a");       // sesame
+  }),
+  egg: () => makeSprite(17, 13, ({ blob, ell, or, set }) => {
+    blob(or(ell(6, 6.5, 5.6, 4.6), ell(11, 7, 5.6, 5.2), ell(8.5, 3.8, 4.2, 3.2)));
+    blob(ell(8.5, 6.5, 2.8, 2.8), true);                                 // yolk
+    set(7, 5, "f");
+  }),
+  cookie: () => makeSprite(14, 14, ({ blob, ell, set }) => {
+    blob(ell(7, 7, 6.9, 6.9), true);
+    for (const [x, y] of [[7, 2], [7, 11], [2, 7], [11, 7], [4, 4], [9, 4], [4, 9], [9, 9], [6, 6], [7, 7]]) set(x, y, "f");
+  }),
+  drumstick: () => makeSprite(19, 15, ({ blob, ell, seg }) => {
+    blob(seg(10, 8, 15.5, 12, 1.2));                                     // bone
+    blob(ell(16.2, 13, 1.7, 1.7)); blob(ell(17.2, 11, 1.7, 1.7));        // knuckle
+    blob(ell(7, 6.5, 6.8, 5.8));                                         // meat
+    blob(ell(5, 4.5, 1.6, 1.2));                                         // shine
+  }),
+  sushi: () => makeSprite(19, 12, ({ blob, ell, line }) => {
+    blob((x, y) => x >= 1 && x <= 18 && y >= 5 && y <= 12 && !((x < 2 || x > 17) && (y < 6 || y > 11)));   // rice
+    blob(ell(9.5, 5, 9.3, 3.6));                                         // fish
+    line(5, 3, 6, 6); line(9, 2, 10, 6); line(13, 3, 14, 6);              // stripes
+    blob((x, y) => x >= 8 && x <= 11 && y >= 3 && y <= 12, true);        // nori band
+  }),
+  pizza: () => makeSprite(17, 18, ({ blob, tri, ell, line }) => {
+    blob(tri([[0, 0.5], [17, 0.5], [8.5, 18]]));
+    line(1, 3, 15, 3);                                                   // crust
+    blob(ell(5.5, 7, 1.7, 1.7), true); blob(ell(11, 7, 1.7, 1.7), true); blob(ell(8.5, 11.5, 1.6, 1.6), true);
+  }),
+  apple: () => makeSprite(15, 16, ({ blob, ell, or, line, set }) => {
+    blob(or(ell(5, 10, 5, 5.6), ell(10, 10, 5, 5.6)));
+    blob(ell(11, 2.5, 2.8, 1.4));                                        // leaf
+    line(7, 1, 7, 5);                                                    // stem
+    set(4, 8, "a"); set(4, 9, "a");                                      // shine
+  }),
+  donut: () => makeSprite(15, 15, ({ blob, ell, set }) => {
+    blob(ell(7.5, 7.5, 7.3, 7.3));                                       // dough
+    blob(ell(7.5, 7, 6.2, 5.8));                                         // icing
+    blob(ell(7.5, 7.5, 2.1, 2.1));                                       // hole
+    for (const [x, y] of [[4, 4], [10, 3], [3, 8], [11, 8], [7, 11], [6, 2]]) set(x, y);   // sprinkles
+  }),
+  burger: () => makeSprite(19, 15, ({ blob, ell, and, set }) => {
+    blob(and(ell(9.5, 6.5, 9, 6.2), (x, y) => y <= 6.5));                // top bun
+    blob((x, y) => x >= 0.5 && x <= 18.5 && y >= 6.5 && y <= 8);         // lettuce
+    blob(ell(9.5, 9.5, 9.2, 1.8));                                       // patty
+    blob((x, y) => x >= 1 && x <= 18 && y >= 11 && y <= 14.5 && !((x < 2 || x > 17) && y > 13.5));   // bottom bun
+    for (const [x, y] of [[5, 3], [9, 2], [13, 3], [7, 4], [11, 4]]) set(x, y);   // sesame
+  }),
+  watermelon: () => makeSprite(19, 11, ({ blob, ell, and, set }) => {
+    blob(and(ell(9.5, 0.5, 9.3, 10.3), (x, y) => y >= 0.5));             // rind
+    blob(and(ell(9.5, 0.5, 7.6, 8.4), (x, y) => y >= 0.5));              // flesh
+    for (const [x, y] of [[6, 3], [9, 5], [12, 3], [8, 2], [11, 6], [5, 1]]) set(x, y);   // seeds
+  }),
+  carrot: () => makeSprite(16, 16, ({ blob, seg, tri, line }) => {
+    blob(seg(10.5, 5.5, 9.5, 0.8, 1.2)); blob(seg(11, 5.5, 13, 0.8, 1.2)); blob(seg(11.5, 6, 15, 3.5, 1.2));   // leaves from the top
+    blob(tri([[0.5, 15.5], [8.5, 3.5], [12.5, 7.5]]));                   // root
+    line(5, 9, 7, 11); line(7, 7, 9, 8); line(3, 12, 4, 13);             // ridges
+  }),
+  cupcake: () => makeSprite(15, 17, ({ blob, ell, or, line }) => {
+    blob((x, y) => y >= 9 && y <= 16.5 && x >= 2 + (y - 9) * 0.25 && x <= 13 - (y - 9) * 0.25);   // wrapper
+    blob(or(ell(7.5, 7, 6.6, 3), ell(7.5, 4.5, 4.4, 2.8)));              // frosting
+    blob(ell(7.5, 1.6, 1.5, 1.5));                                       // cherry
+    line(5, 11, 5, 15); line(7, 11, 7, 15); line(9, 11, 9, 15);          // wrapper folds
+  }),
+};
+
+// Design 7's sub-plates 7.1-7.10: each has its own foods and layout. Only food and layout settings
+// change; the QR code (link, size, position, border) is the same on every plate.
+const PIXEL_FOOD_PLATES = [
+  { name: "Full menu",    foods: ["ramen", "steak", "onigiri", "egg", "cookie", "drumstick", "sushi", "pizza", "apple"], seed: 3,   spacing: 5, wander: 60 },
+  { name: "Japanese set", foods: ["ramen", "onigiri", "sushi", "egg"],          seed: 41,  spacing: 4, wander: 40 },
+  { name: "Sweet tooth",  foods: ["cookie", "donut", "cupcake"],                seed: 77,  spacing: 6, wander: 80 },
+  { name: "Fast food",    foods: ["burger", "pizza", "drumstick"],              seed: 128, spacing: 5, wander: 30 },
+  { name: "Garden",       foods: ["apple", "carrot", "watermelon"],             seed: 205, spacing: 7, wander: 90 },
+  { name: "Steakhouse",   foods: ["steak", "drumstick", "carrot", "burger"],    seed: 316, spacing: 4, wander: 55 },
+  { name: "Breakfast",    foods: ["egg", "cupcake", "apple", "donut"],          seed: 452, spacing: 6, wander: 20 },
+  { name: "Picnic",       foods: ["onigiri", "watermelon", "drumstick", "cupcake"], seed: 589, spacing: 5, wander: 70 },
+  { name: "Pizza party",  foods: ["pizza", "donut", "burger", "watermelon"],    seed: 733, spacing: 3, wander: 45 },
+  { name: "Everything",   foods: null,                                          seed: 901, spacing: 3, wander: 100 },
+].map((v, i) => ({ sub: i + 1, ...v, opts: { foods: "plate", foodList: v.foods || Object.keys(FOOD_SPRITES), seed: v.seed, spacing: v.spacing, wander: v.wander } }));
+
+// cells -> one path: runs along each row, and runs that match the row above become one taller
+// rectangle. Also returns the true outline length (edges facing a cell not in the set).
+function mergeCells(cells, PX, PY, P) {
+  const rows = new Map();
+  for (const k of cells) { const [i, j] = k.split(",").map(Number); if (!rows.has(j)) rows.set(j, []); rows.get(j).push(i); }
+  let d = "", outline = 0, prevJ = null, open = new Map();
+  const close = (k, j0, jEnd) => { const [a, b] = k.split(",").map(Number); d += rectD(PX(a), PY(j0), (b - a) * P, (jEnd - j0) * P + 0.02); };
+  for (const k of cells) { const [i, j] = k.split(",").map(Number); for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!cells.has((i + di) + "," + (j + dj))) outline += P; }
+  for (const j of [...rows.keys()].sort((a, b) => a - b)) {
+    const is = rows.get(j).sort((a, b) => a - b), runs = new Set();
+    let s0 = is[0], prev = is[0];
+    for (let n = 1; n <= is.length; n++) { if (n < is.length && is[n] === prev + 1) { prev = is[n]; continue; } runs.add(s0 + "," + (prev + 1)); if (n < is.length) s0 = prev = is[n]; }
+    const contiguous = prevJ === j - 1, next = new Map();
+    for (const [k, j0] of open) if (!contiguous || !runs.has(k)) close(k, j0, prevJ + 1);
+    for (const k of runs) next.set(k, contiguous && open.has(k) ? open.get(k) : j);
+    open = next; prevJ = j;
+  }
+  for (const [k, j0] of open) close(k, j0, prevJ + 1);
+  return { d, outline };
+}
+
+const DESIGN_PIXEL_FOOD = {
+  id: 7, variants: PIXEL_FOOD_PLATES, name: "Retro pixel food", desc: "Pixel-art food round the rim like retro game sprites: only the outline of each food and of the parts inside it, traced along the pixel grid. A red stepped path and a pixel grid sit behind. The QR code is drawn in the same red.",
+  controls: [
+    { group: "Plate", items: [
+      { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+      { key: "rim", label: "Rim width", type: "range", min: 10, max: 90, step: 1, unit: "mm", value: 42 },
+      { key: "marginOut", label: "Gap at outer edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+      { key: "marginIn", label: "Gap at inner edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+    ] },
+    { group: "QR code", items: [
+      { key: "realAt", label: "Position around the rim", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+      { key: "qrSize", label: "QR size", type: "range", min: 20, max: 60, step: 0.5, unit: "mm", value: 34 },
+      { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 4, step: 1, unit: "squares", value: 1 },
+      { key: "markReal", label: "Outline it in the preview (not in the SVG)", type: "check", value: false },
+      { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+      { key: "level", label: "Error correction", type: "select", value: "M", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+    ] },
+    { group: "Food", items: [
+      { key: "pixel", label: "Food pixel size", type: "range", min: 0.6, max: 2.5, step: 0.05, unit: "mm", value: 1.6 },
+      { key: "lineWidth", label: "Food outline width", type: "range", min: 0.1, max: 1, step: 0.05, unit: "mm", value: 0.3 },
+      { key: "foods", label: "Foods", type: "select", value: "plate", options: [["plate", "This plate's own foods"], ["all", "All foods"], ["japanese", "Ramen, onigiri, sushi, steak"], ["game", "Game foods: cookie, apple, pizza, drumstick"]] },
+      { key: "spacing", label: "Space between foods", type: "range", min: 0, max: 12, step: 1, unit: "pixels", value: 5 },
+      { key: "wander", label: "Foods move in and out", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 60 },
+      { key: "path", label: "Red stepped path behind the food", type: "check", value: true },
+      { key: "pathWidth", label: "Path width", type: "range", min: 1, max: 4, step: 1, unit: "pixels", value: 2 },
+      { key: "grid", label: "Pixel grid in the background", type: "select", value: "dots", options: [["none", "None"], ["dots", "Dots (quick to engrave)"], ["lines", "Lines (like the picture, slow to engrave)"]] },
+      { key: "gridEvery", label: "Grid size", type: "range", min: 2, max: 6, step: 1, unit: "pixels", value: 3 },
+      { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 3 },
+    ] },
+    { group: "Look", items: [
+      { key: "red", label: "Food outline colour (its own layer)", type: "color", value: "#d24a2b" },
+      { key: "markColor", label: "QR code + path colour (its own layer, filled)", type: "color", value: "#1f4fa8" },
+      { key: "fillOn", label: "Engrave the food's pale fill too (a second, light layer)", type: "check", value: false },
+      { key: "fill", label: "Food fill", type: "color", value: "#ffffff" },
+      { key: "gridColor", label: "Grid colour", type: "color", value: "#8ccbec" },
+      { key: "plateColor", label: "Plate colour", type: "color", value: "#dceffa" },
+      { key: "cutLines", label: "Show cut lines (outer + inner circle)", type: "check", value: true },
+    ] },
+  ],
+  build(o) {
+    const rand = rng(o.seed * 17 + 3);
+    const R = o.diameter / 2, rIn = R - o.rim;
+    const m = qrMatrix(o.url, o.level), n = m.n, s = o.qrSize, q = s / n;
+    const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn, halfBox = s / 2 + o.quiet * q;
+    const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
+    const cDist = cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
+    const ang = o.realAt * Math.PI / 180, ox = cDist * Math.cos(ang), oy = cDist * Math.sin(ang);
+    const x0 = ox - s / 2, y0 = oy - s / 2;
+    // the shared pixel grid starts at the code's top-left corner
+    const P = o.pixel, PX = (i) => x0 + i * P, PY = (j) => y0 + j * P;
+    const bx0 = x0 - o.quiet * q, bx1 = x0 + s + o.quiet * q, by0 = y0 - o.quiet * q, by1 = y0 + s + o.quiet * q;
+    const inCode = (i, j, pad = 0) => PX(i + 1) > bx0 - pad && PX(i) < bx1 + pad && PY(j + 1) > by0 - pad && PY(j) < by1 + pad;
+    const onRim = (i, j) => [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].every(([a, b]) => { const dd = Math.hypot(PX(a), PY(b)); return dd <= edgeOut && dd >= edgeIn; });
+    const mid = (edgeIn + edgeOut) / 2, band = edgeOut - edgeIn;
+
+    // ---- place the food round the rim ----
+    const cell = new Map();          // "i,j" -> true: a pixel used by food
+    const taken = new Set();         // cells (with spacing) already used by food
+    const names = o.foods === "plate" && o.foodList?.length ? o.foodList.filter((k) => FOOD_SPRITES[k])
+      : o.foods === "japanese" ? ["ramen", "onigiri", "sushi", "steak", "egg"] : o.foods === "game" ? ["cookie", "apple", "pizza", "drumstick"] : Object.keys(FOOD_SPRITES);
+    const sprites = Object.fromEntries(names.map((k) => [k, FOOD_SPRITES[k]()]));
+    let bag = [];
+    const nextFood = () => { if (!bag.length) { bag = names.slice(); for (let i = bag.length - 1; i > 0; i--) { const z = Math.floor(rand() * (i + 1)); [bag[i], bag[z]] = [bag[z], bag[i]]; } } return bag.pop(); };
+    const fits = (sp, gi, gj) => {
+      for (let y = 0; y < sp.h; y++) for (let x = 0; x < sp.w; x++) {
+        if (!sp.occ[y][x]) continue;
+        const i = gi + x, j = gj + y;
+        if (!onRim(i, j) || inCode(i, j, P) || taken.has(i + "," + j)) return false;
+      }
+      return true;
+    };
+    const lab = new Map();           // "i,j" -> which shape of which food (for the outlines)
+    const lines = [];                // vector lines (chopsticks, grill marks...) in mm
+    const put = (sp, gi, gj) => {
+      const sp2 = o.spacing;
+      for (const [ax, ay, bx, by] of sp.segs) lines.push([PX(gi + ax), PY(gj + ay), PX(gi + bx), PY(gj + by)]);
+      for (let y = 0; y < sp.h; y++) for (let x = 0; x < sp.w; x++) {
+        if (!sp.occ[y][x]) continue;
+        cell.set((gi + x) + "," + (gj + y), true);
+        if (sp.g[y][x]) lab.set((gi + x) + "," + (gj + y), placed + ":" + sp.g[y][x]);
+        for (let dy = -sp2; dy <= sp2; dy++) for (let dx = -sp2; dx <= sp2; dx++) taken.add((gi + x + dx) + "," + (gj + y + dy));
+      }
+    };
+    let placed = 0, food = nextFood();
+    for (let t = 0; t < 1; t += 0.6 / (2 * Math.PI * mid)) {     // walk round the rim in small steps
+      const a = ang + t * 2 * Math.PI, sp = sprites[food];
+      const offsets = [0, 0.18, -0.18, 0.3, -0.3].map((k) => k * band * (o.wander / 100) * 1.8);
+      const start = rand() < 0.5 ? 0 : 1;
+      for (let k = 0; k < offsets.length; k++) {
+        const r = mid + offsets[(k + start) % offsets.length];
+        const gi = Math.round((r * Math.cos(a) - x0) / P - sp.w / 2), gj = Math.round((r * Math.sin(a) - y0) / P - sp.h / 2);
+        if (fits(sp, gi, gj)) { put(sp, gi, gj); placed++; food = nextFood(); break; }
+      }
+    }
+
+    // ---- the red stepped path, winding round the rim behind the food ----
+    const red = new Set(), fill = new Set();
+    if (o.path) {
+      const waves = 3 + Math.floor(rand() * 3), phase = rand() * 6.28, amp = band * 0.32;
+      let prev = null;
+      const nearFood = (i, j) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (cell.has((i + di) + "," + (j + dj))) return true; return false; };
+      const lay = (i, j) => { for (let w = 0; w < o.pathWidth; w++) for (const [di, dj] of [[w, 0], [0, w]]) { const a2 = i + di, b2 = j + dj, key = a2 + "," + b2; if (!nearFood(a2, b2) && onRim(a2, b2) && !inCode(a2, b2, P)) red.add(key); } };
+      // the path stays one pixel away from the food, so it never merges into an outline
+      for (let t = 0; t <= 1.0001; t += 0.2 / (2 * Math.PI * mid)) {
+        const a = t * 2 * Math.PI, r = mid + amp * Math.sin(waves * a + phase);
+        const i = Math.floor((r * Math.cos(a) - x0) / P), j = Math.floor((r * Math.sin(a) - y0) / P);
+        if (prev) { let [pi, pj] = prev; while (pi !== i || pj !== j) { if (pi !== i) pi += Math.sign(i - pi); else pj += Math.sign(j - pj); lay(pi, pj); } }   // stairs: across, then down
+        else lay(i, j);
+        prev = [i, j];
+      }
+    }
+    for (const k of lab.keys()) fill.add(k);
+    // the food itself: outlines only (outer edge + the edges of the parts inside), plus its lines
+    const outl = traceOutlines(lab, PX, PY, P);
+    let lineD = "", lineLen = 0;
+    for (const [ax, ay, bx, by] of lines) { lineD += `M${f2(ax)} ${f2(ay)}L${f2(bx)} ${f2(by)}`; lineLen += Math.hypot(bx - ax, by - ay); }
+
+    // ---- background pixel grid (only on empty background, never near the code) ----
+    let gridD = "", gridInk = 0;
+    if (o.grid !== "none") {
+      const G = o.gridEvery, lw = Math.max(0.12, P * 0.12);
+      const empty = (i, j) => !cell.has(i + "," + j) && !red.has(i + "," + j) && onRim(i, j) && !inCode(i, j, P);
+      const i0 = Math.floor((-R - x0) / P) - 1, i1 = Math.ceil((R - x0) / P) + 1, j0 = Math.floor((-R - y0) / P) - 1, j1 = Math.ceil((R - y0) / P) + 1;
+      const gi0 = Math.ceil(i0 / G) * G, gj0 = Math.ceil(j0 / G) * G;
+      if (o.grid === "dots") {
+        const ds = Math.max(0.3, P * 0.3);
+        for (let j = gj0; j <= j1; j += G) for (let i = gi0; i <= i1; i += G) {
+          if (!(empty(i - 1, j - 1) && empty(i, j - 1) && empty(i - 1, j) && empty(i, j))) continue;
+          gridD += rectD(PX(i) - ds / 2, PY(j) - ds / 2, ds, ds); gridInk += 4 * ds;
+        }
+      } else {
+        // lines along cell edges, only where both cells beside the edge are empty background
+        const runs = (count, along, ok, draw) => { for (let c = 0; c < count.length; c++) { let st = null; for (let k = along[0]; k <= along[1] + 1; k++) { const good = k <= along[1] && ok(count[c], k); if (good && st === null) st = k; if (!good && st !== null) { draw(count[c], st, k); st = null; } } } };
+        const rowsG = [], colsG = [];
+        for (let j = gj0; j <= j1; j += G) rowsG.push(j);
+        for (let i = gi0; i <= i1; i += G) colsG.push(i);
+        runs(rowsG, [i0, i1], (j, i) => empty(i, j - 1) && empty(i, j), (j, a, b) => { gridD += rectD(PX(a), PY(j) - lw / 2, (b - a) * P, lw); gridInk += 2 * (b - a) * P; });
+        runs(colsG, [j0, j1], (i, j) => empty(i - 1, j) && empty(i, j), (i, a, b) => { gridD += rectD(PX(i) - lw / 2, PY(a), lw, (b - a) * P); gridInk += 2 * (b - a) * P; });
+      }
+    }
+
+    // ---- the QR code, in red pixels ----
+    let qd = "", qInk = 0;
+    for (let r = 0; r < n; r++) {
+      let st = null;
+      for (let c = 0; c <= n; c++) {
+        const dark = c < n && m.dark[r][c];
+        if (dark && st === null) st = c;
+        if (!dark && st !== null) { qd += rectD(x0 + st * q, y0 + r * q, (c - st) * q, q); qInk += 2 * (c - st + 1) * q; st = null; }
+      }
+    }
+    const redM = mergeCells(red, PX, PY, P), fillM = mergeCells(fill, PX, PY, P);
+    const layers = [
+      // group = the layer it lands in, in the download: the food never shares a layer with the
+      // QR code and the path, and each layer has its own colour so the laser can run them separately
+      { id: "food-fill", group: "food-fill", fill: o.fill, d: fillM.d },
+      { id: "background-grid", group: "grid", fill: o.gridColor, d: gridD },
+      { id: "food-outlines", group: "food", stroke: o.red, sw: o.lineWidth, cap: "square", d: outl.d + lineD },
+      { id: "path", group: "qr-code-and-path", fill: o.markColor, d: redM.d },
+      { id: "qr-code", group: "qr-code-and-path", fill: o.markColor, d: qd },
+    ];
+    if (!o.fillOn) layers[0].previewOnly = true;
+
+    // does the code read in place, with the pixels round it?
+    let read = null;
+    if (window.jsQR) {
+      const pad = 4 * q, px = Math.max(4, 300 / s), size = Math.round((s + 2 * pad) * px);
+      scanCanvas.width = scanCanvas.height = size;
+      const x = scanCanvas.getContext("2d", { willReadFrequently: true });
+      x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = o.plateColor; x.fillRect(0, 0, size, size);
+      x.setTransform(px, 0, 0, px, -(x0 - pad) * px, -(y0 - pad) * px);
+      for (const l of layers) {
+        if (!l.d) continue;
+        if (l.stroke) { x.strokeStyle = l.stroke; x.lineWidth = l.sw; x.lineCap = l.cap || "butt"; x.stroke(new Path2D(l.d)); }
+        else { x.fillStyle = l.fill; x.fill(new Path2D(l.d)); }
+      }
+      read = jsQR(x.getImageData(0, 0, size, size).data, size, size)?.data || "";
+    }
+    const good = read === o.url;
+    const fitsCode = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => { const dd = Math.hypot(ox + u * halfBox, oy + v * halfBox); return dd <= edgeOut + 0.01 && dd >= edgeIn - 0.01; });
+    const ink = redM.outline + outl.len + lineLen + qInk + gridInk + (o.fillOn ? fillM.outline : 0);
+    const minutes = Math.round(ENGRAVE_REF.minutes * ink / ENGRAVE_REF.ink);
+    return {
+      R, rIn, clipOuter: Math.max(edgeOut, edgeIn + 0.5), clipInner: Math.min(edgeIn, edgeOut - 0.5),
+      layers, realBox: { x: ox, y: oy, s },
+      stats: `1 QR code (${n}×${n}, ${q.toFixed(2)} mm per square) · ${placed} foods · ${(ink / 1000).toFixed(1)} m of outline · engraving ≈ ${minutes} min (scaled from the 3 h vine version)`,
+      status: [
+        read == null ? "Scan check unavailable (offline)" : good ? "✓ The QR code scans in place" : "✗ The QR code doesn't scan with this layout: widen the clear border or press Shuffle",
+        "✓ Only one QR code on the plate",
+        fitsCode ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
+        minutes > 60 ? `⚠ About ${minutes} min to engrave: use dots or no grid, a bigger food pixel, or turn off the fill layer` : "",
+      ].filter(Boolean),
+      warn: !fitsCode || (read != null && !good) || minutes > 60,
+    };
+  },
+};
+
+const DESIGNS = [
+  {
+    id: 1, name: "QR tiles", desc: "The game's QR code tiled edge to edge. One copy works, the rest are decoys.",
+    controls: [
+      { group: "Plate", items: [
+        { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
+        { key: "rim", label: "Rim width", type: "range", min: 10, max: 90, step: 1, unit: "mm", value: 42 },
+        { key: "marginOut", label: "Gap at outer edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+        { key: "marginIn", label: "Gap at inner edge", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 2 },
+      ] },
+      { group: "Tiles", items: [
+        { key: "tile", label: "QR size", type: "range", min: 8, max: 60, step: 0.5, unit: "mm", value: 30 },
+        { key: "rotation", label: "Rotation", type: "select", value: "quarter", options: [["quarter", "Random quarter turns"], ["none", "All the same way"]] },
+        { key: "mirror", label: "Mirrored decoys", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 25 },
+        { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 12 },
+      ] },
+      { group: "Working code", items: [
+        { key: "realAt", label: "Position around the rim", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+        { key: "clearAround", label: "No corner squares on the 8 decoys touching it (helps phones find it)", type: "check", value: true },
+        { key: "quiet", label: "Light border around it", type: "range", min: 0, max: 4, step: 0.5, unit: "modules", value: 0 },
+        { key: "markReal", label: "Outline it in the preview (not in the SVG)", type: "check", value: true },
+        { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
+        { key: "level", label: "Error correction", type: "select", value: "M", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+      ] },
+      { group: "Decoys", items: [
+        { key: "decoyShare", label: "Pattern changed in each decoy", type: "range", min: 20, max: 100, step: 1, unit: "%", value: 45 },
+        { key: "variants", label: "Different decoys", type: "range", min: 1, max: 12, step: 1, unit: "", value: 6 },
+      ] },
+      { group: "QR marks", items: [
+        { key: "dot", label: "Dot size", type: "range", min: 0.4, max: 1.2, step: 0.01, unit: "", value: 0.92 },
+        { key: "bridge", label: "Bridges between dots", type: "range", min: 0, max: 1, step: 0.01, unit: "", value: 0.5 },
+        { key: "wobble", label: "Hand-made wobble", type: "range", min: 0, max: 0.6, step: 0.01, unit: "", value: 0.22 },
+        { key: "corner", label: "Ring roundness", type: "range", min: 0, max: 1.5, step: 0.05, unit: "", value: 0.6 },
+      ] },
+      { group: "Look", items: [
+        { key: "ink", label: "Engrave colour", type: "color", value: "#141414" },
+        { key: "plateColor", label: "Plate colour", type: "color", value: "#ffffff" },
+        { key: "cutLines", label: "Show cut lines (outer + inner circle)", type: "check", value: true },
+      ] },
+    ],
+    build(o) {
+      const v = qrVariants(o);
+      const { tiles, real } = placeTiles(o, v.n);
+      const R = o.diameter / 2, rIn = R - o.rim;
+      const a = R - o.marginOut, b = rIn + o.marginIn;
+      const realOk = v.realScan === o.url;
+      const status = [
+        !v.checked ? "Scan check unavailable (offline)" : realOk ? "✓ Working code scans" : "✗ Working code doesn't scan: change the QR marks",
+        v.checked ? `✓ ${v.decoys.length} decoy patterns don't scan${v.fixedUp ? ` (${v.fixedUp} reshuffled)` : ""}` : "",
+        real.fits ? "" : "⚠ Working code is cut off by the rim: make the QR smaller or the rim wider",
+      ].filter(Boolean);
+      return {
+        R, rIn, clipOuter: Math.max(a, b + 0.5), clipInner: Math.min(b, a - 0.5), modules: v.n,
+        // path 0 = working code, 1..n = decoys, then the plain (no corner squares) decoys
+        paths: [v.real, ...v.decoys, ...v.plain],
+        tiles: tiles.map((t) => ({ ...t, path: t.real ? 0 : t.touching ? 1 + v.decoys.length + (t.variant % v.plain.length) : 1 + (t.variant % v.decoys.length) })),
+        realBox: real, status, warn: !real.fits || (v.checked && !realOk),
+      };
+    },
+  },
+  DESIGN_VINES,
+  DESIGN_CANE_RIM,
+  DESIGN_CANE_PLATE,
+  DESIGN_PIXEL,
+  DESIGN_PIXEL_BIG,
+  DESIGN_PIXEL_FOOD,
+];
+
+/* ---------------- drawing ---------------- */
+let design = DESIGNS[0], opts = {}, variant = null;   // variant = the chosen sub-plate (7.1-7.10)
+const designLabel = () => variant ? `${design.id}.${variant.sub}` : `${design.id}`;
+
+function svgMarkup(o, forExport) {
+  const g = design.build(o);
+  const R = g.R, pad = 2, size = 2 * (R + pad);
+  const tf = (t) => `translate(${f2(t.x)} ${f2(t.y)}) rotate(${f2(t.rot)}) scale(${f2(t.s * t.mirror)} ${f2(t.s)})`;
+  const ring = g.clipInner > 0 ? `${circle(0, 0, g.clipOuter)}${circle(0, 0, g.clipInner)}` : circle(0, 0, g.clipOuter);
+  // woven designs: for the laser, merge every strip into one engrave shape (gaps cut out)
+  // layers marked previewOnly are shown on screen but left out of the download
+  let layers = forExport && g.layers ? g.layers.filter((l) => !l.previewOnly) : g.layers;
+  if (forExport && g.weave && o.laserReady) {
+    const flat = flattenWeave(g.weave, g.clipOuter, g.clipInner);
+    layers = [{ id: "engrave-weave", fill: o.strip, rule: "evenodd", d: flat.d }, ...g.layers.filter((l) => l.keep)];
+  }
+  const layerSvg = (l) => l.stroke
+    ? `<path id="${l.id}" fill="none" stroke="${l.stroke}" stroke-width="${f2(l.sw)}"${l.cap ? ` stroke-linecap="${l.cap}"` : ""}${l.dash ? ` stroke-dasharray="${l.dash}"` : ""} d="${l.d}"/>`
+    : `<path id="${l.id}" fill="${l.fill}"${l.rule ? ` fill-rule="${l.rule}"` : ""} d="${l.d}"/>`;
+  // design 1 (tiles): preview = shared paths + <use>; download = every copy is a real <path>.
+  // design 2+ (layers): one filled path per colour, so each colour can be its own laser layer.
+  const tilesSvg = g.layers ? "" : forExport
+    ? g.tiles.map((t) => `<path d="${g.paths[t.path]}" transform="${tf(t)}"/>`).join("\n")
+    : g.tiles.map((t) => `<use href="#qr-${t.path}" transform="${tf(t)}"/>`).join("");
+  // layers with a group go into their own <g> (one laser layer each); the rest share "engrave"
+  const groups = new Map();
+  for (const l of (layers || []).filter((l) => l.d)) { const k = l.group || "engrave"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  const engrave = g.layers
+    ? [...groups].map(([k, ls]) => `<g id="${k}" clip-path="url(#rim-clip)"${!forExport && g.filter ? ' filter="url(#handmade)"' : ""}>\n${ls.map(layerSvg).join("\n")}\n</g>`).join("\n")
+    : `<g id="engrave" fill="${forExport ? "#000000" : o.ink}" clip-path="url(#rim-clip)">\n${tilesSvg}\n</g>`;
+  const cut = o.cutLines ? `<g id="cut-lines" fill="none" stroke="#ff0000" stroke-width="${forExport ? 0.1 : 0.4}"><circle r="${f2(R)}"/>${g.rIn > 0 ? `<circle r="${f2(g.rIn)}"/>` : ""}</g>` : "";
+  const rb = g.realBox, mark = !forExport && o.markReal
+    ? `<rect x="${f2(rb.x - rb.s / 2)}" y="${f2(rb.y - rb.s / 2)}" width="${f2(rb.s)}" height="${f2(rb.s)}" fill="none" stroke="#2a5cc4" stroke-width="0.8" stroke-dasharray="2 1.2"/>` : "";
+  return {
+    stats: g.stats || `${g.tiles.length} copies (1 working) · ${g.modules}×${g.modules} modules · ${(o.tile / g.modules).toFixed(2)} mm per module`,
+    status: g.status, warn: g.warn,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${f2(size)}mm" height="${f2(size)}mm" viewBox="${f2(-size / 2)} ${f2(-size / 2)} ${f2(size)} ${f2(size)}">
+<title>Plate design ${designLabel()}: ${design.name}${variant ? ` · ${variant.name}` : ""} (${o.diameter} mm plate${o.rim ? `, ${o.rim} mm rim` : ""})</title>
+<defs>
+${!forExport && g.filter ? g.filter : ""}
+<clipPath id="rim-clip"><path d="${ring}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>
+${forExport || g.layers ? "" : g.paths.map((d, i) => `<path id="qr-${i}" d="${d}"/>`).join("\n")}
+</defs>
+${forExport ? "" : `<circle r="${f2(R)}" fill="${o.plateColor}" stroke="#c3c7cd" stroke-width="0.4"/>`}
+${engrave}
+${cut}
+${mark}
+</svg>`,
+  };
+}
+
+let pending = 0;
+function render() {
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(() => {
+    const { svg, stats, status, warn } = svgMarkup(opts, false);
+    $("#plate").outerHTML = svg.replace("<svg ", '<svg id="plate" role="img" aria-label="Plate preview" ');
+    $("#dims").textContent = opts.rim ? `Plate Ø ${opts.diameter} mm · rim ${opts.rim} mm · centre Ø ${opts.diameter - 2 * opts.rim} mm` : `Plate Ø ${opts.diameter} mm · the design covers the whole plate`;
+    $("#stats").textContent = stats;
+    $("#check").textContent = status.join("  ·  ");
+    $("#check").classList.toggle("warn", warn);
+  });
+}
+
+function download() {
+  // merging a woven design for the laser takes a moment: say so first
+  if (design.weave && opts.laserReady) { $("#check").textContent = "Merging the weave into one engrave shape…"; setTimeout(downloadNow, 30); return; }
+  downloadNow();
+}
+function downloadNow() {
+  let svg;
+  try { ({ svg } = svgMarkup(opts, true)); } catch (e) { $("#check").textContent = "✗ Couldn't make the SVG: " + e.message; $("#check").classList.add("warn"); return; }
+  render();
+  const url = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${svg}`], { type: "image/svg+xml" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `plate-design-${designLabel()}-${opts.diameter}mm.svg` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function buildControls() {
+  const box = $("#controls");
+  box.innerHTML = design.controls.map((g) => `<div class="group"><h2>${g.group}</h2>${g.items.map((c) => {
+    const v = opts[c.key];
+    if (c.type === "range") return `<label class="row">${c.label}<output id="o-${c.key}">${v}${c.unit ? " " + c.unit : ""}</output><input type="range" data-key="${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"></label>`;
+    if (c.type === "select") return `<label class="row">${c.label}<select data-key="${c.key}">${c.options.map(([val, txt]) => `<option value="${val}"${val === v ? " selected" : ""}>${txt}</option>`).join("")}</select></label>`;
+    if (c.type === "check") return `<label class="check"><input type="checkbox" data-key="${c.key}"${v ? " checked" : ""}>${c.label}</label>`;
+    return `<label class="row">${c.label}<input type="${c.type}" data-key="${c.key}" value="${v}"></label>`;
+  }).join("")}</div>`).join("") + `
+    <div class="btns">
+      <button id="shuffle" class="btn" type="button">Shuffle placement</button>
+      <button id="reset" class="btn" type="button">Reset to design ${designLabel()}</button>
+      <button id="download" class="btn primary" type="button">Download SVG</button>
+    </div>
+    <p class="note">The SVG is in millimetres at real size. Black = engrave, red hairlines = cut lines (outer edge and the inner edge of the rim). The blue outline only shows you where the working code is; it isn't in the SVG.</p>`;
+  const spec = Object.fromEntries(design.controls.flatMap((g) => g.items).map((c) => [c.key, c]));
+  box.oninput = (e) => {
+    const el = e.target, key = el.dataset.key; if (!key) return;
+    const c = spec[key];
+    opts[key] = c.type === "range" ? +el.value : c.type === "check" ? el.checked : el.value;
+    if (c.type === "range") $(`#o-${key}`).textContent = `${el.value}${c.unit ? " " + c.unit : ""}`;
+    // the rim can't be wider than the plate's radius
+    if (key === "diameter" || key === "rim") {
+      const max = Math.floor(opts.diameter / 2) - 5;
+      if (opts.rim > max) { opts.rim = max; const r = box.querySelector('[data-key="rim"]'); r.value = max; $("#o-rim").textContent = `${max} mm`; }
+    }
+    render();
+  };
+  $("#shuffle").onclick = () => { opts.seed = 1 + Math.floor(Math.random() * 999); box.querySelector('[data-key="seed"]').value = opts.seed; $("#o-seed").textContent = opts.seed; render(); };
+  $("#reset").onclick = () => selectDesign(design.id, variant?.sub);
+  $("#download").onclick = download;
+}
+
+function selectDesign(id, sub) {
+  design = DESIGNS.find((d) => d.id === id) || DESIGNS[0];
+  variant = design.variants ? design.variants.find((v) => v.sub === sub) || design.variants[0] : null;
+  opts = Object.fromEntries(design.controls.flatMap((g) => g.items).map((c) => [c.key, c.value]));
+  if (variant) Object.assign(opts, variant.opts);   // food + layout only; the QR settings stay the same
+  $("#design-name").textContent = `Design ${designLabel()}`;
+  $("#design-desc").textContent = `${design.name}${variant ? ` · ${variant.name}` : ""} · ${design.desc}`;
+  document.querySelectorAll(".designs [data-id]").forEach((b) => b.classList.toggle("on", +b.dataset.id === design.id && (b.dataset.sub ? +b.dataset.sub === variant?.sub : true)));
+  document.querySelectorAll(".designs .subs").forEach((li) => li.hidden = +li.dataset.for !== design.id);
+  buildControls();
+  render();
+}
+
+
+/* ---------------- folder of designs ---------------- */
+$("#count").textContent = `${DESIGNS.length}`;
+$("#designs").innerHTML = DESIGNS.map((d) => `<li><button type="button" data-id="${d.id}"><b>${d.id}</b><span>${d.name}</span></button></li>` +
+  (d.variants ? `<li class="subs" data-for="${d.id}" hidden><div role="group" aria-label="Design ${d.id} plates">${d.variants.map((v) =>
+    `<button type="button" data-id="${d.id}" data-sub="${v.sub}" title="${v.name}">${d.id}.${v.sub}</button>`).join("")}</div></li>` : "")).join("");
+$("#folder").onclick = () => {
+  const list = $("#designs");
+  list.hidden = !list.hidden;
+  $("#folder").setAttribute("aria-expanded", String(!list.hidden));
+};
+$("#designs").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) selectDesign(+b.dataset.id, b.dataset.sub ? +b.dataset.sub : undefined); };
+
+selectDesign(1);
+</script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+/* ==========================================================================
+   FOOD FIGHT — retro version
+   A "spec sheet" look: cool grey paper, thin black rules that split the page
+   into cells, heavy grotesque headings, [ bracket ] labels and stat rows with
+   the label on the left and a bold number on the right.
+   Loaded after style.css and only overrides it.
+   ========================================================================== */
+:root {
+  --bg: #e9ebee;          /* paper */
+  --panel: #f4f5f7;       /* a cell */
+  --cell: #fbfbfc;        /* a raised cell (selected, inputs) */
+  --line: #1a1a1a;        /* rules */
+  --hair: #c3c7cd;        /* faint rules inside a cell */
+  --ink: #141414;
+  --muted: #5d6168;
+  --soft: #e1e4e8;
+  --blue: #2a5cc4;        /* the "Taica" eraser blue */
+  --red: #d33a2c;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --narrow: "Archivo Narrow", "Archivo", Arial, sans-serif;
+}
+html, body { background: var(--bg); color: var(--ink); font-family: var(--body); font-feature-settings: "tnum"; }
+::selection { background: var(--ink); color: var(--bg); }
+
+/* ---------- header: title cell with a heavy rule underneath ---------- */
+.lobby { gap: 26px; }
+.brand {
+  justify-content: flex-start; gap: 6px; padding: 4px 0 10px; border-bottom: 2px solid var(--line);
+  font-family: var(--display); font-size: 1.9rem; letter-spacing: -.02em; line-height: 1;
+}
+.brand-num { font-weight: 900; font-size: 1.7rem; margin-right: 2px; }
+.brand-word { font-weight: 900; }
+.brand-logo { font-weight: 900; font-style: italic; letter-spacing: -.04em; }
+.brand sup { font-size: .55rem; font-weight: 700; align-self: flex-start; margin-top: 2px; }
+#motion-toggle { border-radius: 0; background: transparent; border: 1px solid var(--line); color: var(--ink); top: 2px; }
+
+/* the 3D plate sits in a framed cell, like one square of the chart */
+.plate3d { margin: 14px 0 0; height: min(38vh, 300px); border: 1px solid var(--line); background: var(--panel); }
+.plate3d canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+.plate3d::after { display: none; }
+.plate-label {
+  margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-top: 0; background: var(--panel);
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  font-family: var(--display); font-weight: 900; font-size: 1.05rem; letter-spacing: -.01em; text-transform: none; color: var(--ink); text-align: left;
+}
+.plate-blessing { margin: 0; font-family: var(--narrow); font-weight: 700; font-size: .78rem; color: var(--ink); letter-spacing: .02em; }
+.plate-blessing::before { content: "[ "; }
+.plate-blessing::after { content: " ]"; }
+
+/* ---------- section titles ---------- */
+.section-title {
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line);
+  font-family: var(--display); font-weight: 900; font-size: 1.55rem; letter-spacing: -.02em;
+}
+.section-title small { margin-left: auto; font-family: var(--narrow); font-weight: 700; font-size: .75rem; color: var(--ink); letter-spacing: .02em; }
+
+/* ---------- panels = cells ---------- */
+.panel { border-radius: 0; border: 1px solid var(--line); background: var(--panel); }
+.join-panel { gap: 12px; }
+#name, .alliance-new input, #alliance-search {
+  border-radius: 0; border: 1px solid var(--line); background: var(--cell); font-weight: 700;
+}
+#name::placeholder { color: var(--muted); font-weight: 500; }
+#name:focus, #alliance-name:focus, #alliance-search:focus { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+/* ---------- class picker: three chart cells ---------- */
+.classes { gap: 0; border: 1px solid var(--line); background: var(--panel); }
+.class-card {
+  border-radius: 0; border: 0; border-right: 1px solid var(--line); background: transparent;
+  justify-items: stretch; text-align: left; padding: 10px 8px 8px; gap: 6px; position: relative;
+}
+.class-card:last-child { border-right: 0; }
+.class-card:hover { transform: none; background: var(--cell); }
+.class-card b { font-family: var(--display); font-weight: 900; font-size: .92rem; line-height: 1.05; letter-spacing: -.01em; min-height: 2.1em; }
+.class-card small {
+  justify-self: center; font-family: var(--narrow); font-weight: 700; font-size: .7rem; color: var(--ink);
+  text-transform: none; letter-spacing: .02em;
+}
+.class-card small::before { content: "[ "; }
+.class-card small::after { content: " ]"; }
+.class-card:has(input:checked) { background: var(--cell); box-shadow: inset 0 4px 0 var(--accent); border-color: var(--line); }
+.class-card:has(input:checked) b { color: var(--ink); }
+.class-card:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px; }
+/* stat rows: label left, bold number right, thin rule above each */
+.class-stats { margin: 2px 0 0; display: grid; }
+.class-stats div { display: flex; justify-content: space-between; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--line); }
+.class-stats dt { font-size: .66rem; font-weight: 500; color: var(--ink); }
+.class-stats dd { margin: 0; font-family: var(--display); font-weight: 900; font-size: .95rem; line-height: 1; }
+.class-desc { color: var(--ink); font-size: .84rem; font-weight: 500; }
+
+/* ---------- buttons ---------- */
+.primary {
+  border-radius: 0; background: var(--ink); color: var(--bg);
+  font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .06em;
+  box-shadow: 4px 4px 0 var(--blue);
+}
+.primary:hover { background: #000; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--blue); }
+.primary:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--blue); }
+.ghost { border-radius: 0; border: 1px solid var(--line); background: var(--cell); font-weight: 700; }
+.alliance-btn { border-radius: 0; border: 1px dashed var(--line); background: transparent; color: var(--ink); font-weight: 800; }
+.alliance-btn.joined { border-style: solid; background: var(--cell); }
+.alliance-status b { color: var(--ink); }
+.hint { color: var(--muted); }
+
+/* ---------- leaderboards: rule-separated rows, heavy numbers ---------- */
+.board { padding: 0 12px 6px; }
+th {
+  background: var(--panel); color: var(--ink); font-family: var(--narrow); font-weight: 700; font-size: .72rem;
+  letter-spacing: .03em; border-bottom: 2px solid var(--line); padding: 10px 4px 6px;
+}
+td { border-top: 1px solid var(--hair); font-weight: 600; }
+td.n { font-family: var(--display); font-weight: 900; font-size: .98rem; }
+tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
+.board-empty { color: var(--muted); }
+.board-wrap .section-title small, .board h2 small { color: var(--ink); }
+
+/* ---------- corner buttons + QR: square cells with a hard shadow ---------- */
+.corner-btn, .lobby-qr {
+  border-radius: 0; border: 1px solid var(--line); background: var(--panel); box-shadow: 3px 3px 0 var(--line);
+}
+.corner-btn { font-weight: 800; }
+.corner-btn span { border-radius: 0; background: var(--ink); color: var(--bg); }
+.corner-btn:active, .lobby-qr:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--line); }
+.lobby-qr small { color: var(--ink); font-family: var(--narrow); }
+.lobby-qr small::before { content: "[ "; }
+.lobby-qr small::after { content: " ]"; }
+.qr-big { border-radius: 0; border: 2px solid var(--line); background: var(--panel); }
+.qr-big-code { background: #fff; }
+
+/* ---------- sheets (Collection, How to play, Alliance) ---------- */
+.sheet { border-radius: 0; border-top: 2px solid var(--line); background: var(--bg); }
+.sheet::backdrop { background: #14141466; }
+.sheet-head { border-bottom: 2px solid var(--line); padding-bottom: 8px; }
+.sheet-head h2, .scan-dialog h2, .result h2 { font-family: var(--display); font-weight: 900; letter-spacing: -.02em; }
+.sheet-close { border-radius: 0; background: transparent; border: 1px solid var(--line); }
+.sheet-sub { color: var(--muted); }
+.choice { border-radius: 0; border: 1px solid var(--line); background: var(--panel); }
+.choice b { font-weight: 900; }
+.alliance-list li { border-radius: 0; border-color: var(--line); background: var(--panel); }
+.alliance-list li.mine { background: var(--cell); border-color: var(--line); box-shadow: inset 4px 0 0 #3a9b4a; }
+.alliance-list button { border-radius: 0; background: var(--ink); }
+
+/* collection: a grid of chart cells */
+.plate-grid { gap: 0; border: 1px solid var(--line); }
+.plate-card { border-radius: 0; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
+.plate-card:nth-child(2n) { border-right: 0; }
+.plate-card b { font-weight: 900; letter-spacing: -.01em; }
+.plate-card.current { background: var(--cell); box-shadow: inset 0 4px 0 var(--blue); }
+.plate-card.previewing { box-shadow: inset 0 4px 0 #b8862b; }
+.plate-card em::before { content: "[ "; }
+.plate-card em::after { content: " ]"; }
+.plate-detail { border-radius: 0; border: 1px solid var(--line); background: var(--panel); }
+.plate-detail b { font-weight: 900; }
+/* plate icons get the same dark pixel outline as the 3D models */
+.plate-thumb { box-shadow: 0 0 0 2px #2b1f1b, 3px 3px 0 2px #2b1f1b33; }
+
+/* how to play */
+.steps li::before { border-radius: 0; background: var(--ink); color: var(--bg); font-family: var(--display); font-weight: 900; }
+.steps li { padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.steps b { font-weight: 900; }
+.steps span { color: #34373c; }
+.share { border-top: 2px solid var(--line); }
+.qr { border-radius: 0; border-color: var(--line); }
+
+/* ---------- loadout + face scan ---------- */
+.overlay.scan { background: var(--bg); }
+.overlay { background: #e9ebeee6; }
+.scan-dialog, .result { border: 1px solid var(--line); box-shadow: 6px 6px 0 var(--line); }
+.slots { gap: 0; border: 1px solid var(--line); }
+.slot { border-radius: 0; border: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.slot:nth-child(3) { border-right: 0; }
+.slot.filled { background: var(--cell); border-color: var(--line); }
+.plate-slot { border-top: 1px solid var(--line); border-right: 0; background: var(--cell); box-shadow: inset 4px 0 0 var(--blue); }
+.plate-slot .swap { border-radius: 0; border-color: var(--blue); }
+.weapon-list { gap: 0; border: 1px solid var(--line); }
+.weapon { border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+.weapon:last-child { border-bottom: 0; }
+.weapon b { font-weight: 900; }
+.weapon em { color: var(--ink); font-family: var(--narrow); text-transform: none; letter-spacing: .02em; font-size: .72rem; }
+.weapon em::before { content: "[ "; }
+.weapon em::after { content: " ]"; }
+.weapon em.ranged { color: var(--red); }
+.weapon.equipped { background: var(--cell); box-shadow: inset 4px 0 0 var(--ink); }
+.plate-opt { border-radius: 0; border-color: var(--line); background: var(--panel); }
+.plate-opt.current { box-shadow: inset 0 4px 0 var(--blue); border-color: var(--line); }
+.scan-ring .progress { stroke: var(--blue); stroke-linecap: butt; }
+.scan-dots li { border-radius: 0; }
+.scan-dots li.active { background: var(--blue); }
+
+/* ---------- in battle: HUD as square cells over the camera ---------- */
+.me, .stats, .feed div, .ammo-hint, .guide p {
+  border-radius: 0; border: 1px solid var(--line); background: #f4f5f7eb; box-shadow: 3px 3px 0 #1414142e;
+}
+.me b, #hud-name { font-weight: 900; }
+.bar { border-radius: 0; border-color: var(--line); background: var(--soft); }
+.stats b { font-family: var(--display); font-weight: 900; }
+.hot, .block-btn { border-radius: 0; border: 1px solid var(--line); background: #f4f5f7eb; }
+.hot.active { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--blue); }
+.hot .ammo { border-radius: 0; background: var(--red); box-shadow: 0 0 0 1px var(--line); }
+.block-btn .dur { border-radius: 0; }
+.block-btn.on { background: var(--blue); }
+.mic, .heal-btn { border-radius: 0; border: 1px solid var(--line); }
+.heal-btn { border-color: #2f7d3a; }
+.face, .face .ftag, .face .fhp { border-radius: 0; }
+.face { border-color: var(--blue); box-shadow: 3px 3px 0 #0006; }
+.face .ftag { border-color: var(--line); font-family: var(--display); font-weight: 900; }
+.dmg { font-family: var(--display); font-weight: 900; }
+
+/* ---------- plate scan (loadout): count the real food on your plate ---------- */
+.plate-food { border: 1px solid var(--line); background: var(--cell); padding: 10px; margin: 0 0 14px; text-align: left; }
+.plate-food-btn { width: 100%; padding: 12px; border: 2px solid var(--ink); background: var(--ink); color: #fff; font: inherit; font-weight: 800; box-shadow: 4px 4px 0 var(--blue); cursor: pointer; }
+.plate-food-btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--blue); }
+.plate-food .hint { margin: 8px 0 0; font-size: .8rem; line-height: 1.35; }
+.weapon.from-plate { background: var(--cell); }
+.weapon.from-plate em { color: var(--blue); }
+.food-scan { overflow-y: auto; z-index: 9; }
+.food-scan-panel { text-align: center; }
+.food-stage { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 52vh; margin: 0 auto 10px; border: 1px solid var(--line); background: #141414; overflow: hidden; }
+.food-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.food-boxes { position: absolute; inset: 0; pointer-events: none; }
+.food-box { position: absolute; border: 2px solid var(--blue); box-shadow: 0 0 0 1px #fff; }
+.food-box i { position: absolute; left: -2px; bottom: 100%; padding: 1px 6px; background: var(--blue); color: #fff; font: 700 .72rem/1.4 var(--narrow); font-style: normal; white-space: nowrap; }
+.food-status { min-height: 2.6em; margin: 0 0 8px; font-size: .85rem; }
+.food-status.warn { color: var(--red); }
+.food-counts { border: 1px solid var(--line); margin-bottom: 12px; text-align: left; }
+.food-counts:empty { display: none; }
+.food-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.food-row:last-child { border-bottom: 0; }
+.food-row span { font-size: 1.6rem; grid-row: span 2; }
+.food-row b { font-weight: 900; }
+.food-row small { grid-column: 2; font-family: var(--narrow); color: var(--muted); }
+.food-row button { grid-row: 1 / span 2; width: 36px; height: 36px; border: 1px solid var(--line); background: var(--cell); font: 800 1.1rem var(--body); cursor: pointer; }
+.food-row button:nth-of-type(1) { grid-column: 3; }
+.food-row button:nth-of-type(2) { grid-column: 4; }
+.food-scan-panel .primary { width: 100%; margin-bottom: 8px; }
+.food-scan-panel .primary:disabled { opacity: .4; }
+.food-scan-panel .ghost { width: 100%; }
+/* mid-battle rescan: protection countdown + the "Scan plate" hotbar slot */
+.food-timer { margin: 0 0 10px; padding: 8px; border: 2px solid var(--blue); background: var(--cell); color: var(--blue); font: 900 1rem var(--display); }
+.food-timer.low { border-color: var(--red); color: var(--red); }
+.hot.rescan { border: 2px solid var(--blue); background: var(--cell); color: var(--blue); font-weight: 800; }
+.hot.rescan.cooling { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+
+/* ---------- leaderboard tabs: Kills / Fewest deaths / Money / Alliance ---------- */
+.board-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-bottom: 8px; border: 1px solid var(--line); }
+.board-tab {
+  border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--panel); color: var(--ink);
+  font-family: var(--narrow); font-weight: 700; font-size: .74rem; padding: 9px 2px; cursor: pointer;
+}
+.board-tab:first-child { border-left: 0; }
+.board-tab[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+th.key { color: var(--blue); }
+td.n.key { font-size: 1.1rem; }
+
+/* ---------- The Wanderer's Offering theme: picking that plate turns the site blue and white ----------
+   Blue paper, white cells, black ink and rules. Text that sits straight on the blue turns white. */
+:root[data-theme="wanderer"] {
+  --bg: #2f62b8;
+  --panel: #ffffff;
+  --cell: #eef3fc;
+  --hair: #c9d7f0;
+  --soft: #dde7f8;
+  --muted: #4a5a78;
+  --blue: #2f62b8;
+}
+:root[data-theme="wanderer"] .brand,
+:root[data-theme="wanderer"] .section-title,
+:root[data-theme="wanderer"] .section-title small,
+:root[data-theme="wanderer"] .lobby > .hint,
+:root[data-theme="wanderer"] .board-wrap .section-title small { color: #fff; }
+:root[data-theme="wanderer"] #motion-toggle { color: #fff; border-color: #fff; }
+:root[data-theme="wanderer"] .overlay { background: #2f62b8e6; color: #fff; }
+:root[data-theme="wanderer"] .primary { box-shadow: 4px 4px 0 #fff; }
+:root[data-theme="wanderer"] .primary:hover { box-shadow: 5px 5px 0 #fff; }
+:root[data-theme="wanderer"] .primary:active { box-shadow: 1px 1px 0 #fff; }
+
+/* How to play: key words (classes, weapons, buttons, plates) in bold blue */
+.steps .kw { font-style: normal; font-weight: 800; color: var(--blue); }
+/* Wanderer theme: sheets stay white so their text and blue key words read clearly */
+:root[data-theme="wanderer"] .sheet { background: var(--panel); }
+
+/* ---------- loadout: the melee card you drew from the real deck ---------- */
+.card-title { margin: 4px 0 8px; font-family: var(--display); font-weight: 900; font-size: 1rem; text-align: left; }
+.card-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; }
+.melee-card {
+  position: relative; aspect-ratio: 5 / 7; display: grid; place-content: center; justify-items: center; gap: 2px;
+  border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit;
+  box-shadow: 3px 3px 0 var(--line); padding: 14px 4px 18px; transition: transform .12s;
+}
+.melee-card span { font-size: 1.9rem; line-height: 1; }
+.melee-card b { font-family: var(--display); font-weight: 900; font-size: .8rem; }
+.melee-card small { font-family: var(--narrow); font-size: .58rem; color: var(--muted); line-height: 1.15; }
+.melee-card .corner { position: absolute; top: 4px; left: 5px; font-style: normal; font-size: .7rem; }
+.melee-card .corner.bottom { top: auto; left: auto; bottom: 4px; right: 5px; transform: rotate(180deg); }
+.melee-card.picked { background: var(--ink); color: var(--bg); transform: translateY(-4px); box-shadow: 3px 7px 0 var(--blue); }
+.melee-card.picked small { color: var(--bg); }
+.card-desc { min-height: 2.4em; margin: 0 0 12px; text-align: left; }
+.card-slot { box-shadow: inset 0 -3px 0 var(--blue); }

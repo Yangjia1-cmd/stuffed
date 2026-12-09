@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e9ebee">
+  <meta name="description" content="Stuffed!: point your camera at your plate and throw your food at your friends.">
+  <title>Stuffed!: Throw your plate at your friends</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,900&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=31">
+  <!-- spec-sheet look (grey paper, thin black rules, heavy grotesque type) -->
+  <link rel="stylesheet" href="retro.css?v=9">
+</head>
+<body>
+<main>
+  <!-- ============ LOBBY ============ -->
+  <section id="lobby" class="lobby">
+    <!-- hero: rotating 3D plate -->
+    <header class="hero">
+      <div class="brand"><i class="brand-logo">Stuffed!</i>
+        <button id="motion-toggle" type="button" aria-label="Pause plate rotation" aria-pressed="false">❚❚</button>
+      </div>
+      <div id="plate3d" class="plate3d" aria-label="Your plate, rotating"></div>
+      <p id="plate-label" class="plate-label">The Open Seat</p>
+    </header>
+
+    <!-- play -->
+    <section class="play">
+      <h2 class="section-title">Play</h2>
+      <form id="join-form" class="panel join-panel">
+        <input id="name" maxlength="20" autocomplete="nickname" placeholder="Your name" aria-label="Your name" required>
+        <fieldset class="classes" aria-label="Choose your class">
+          <label class="class-card" style="--accent:#d6453d">
+            <input type="radio" name="cls" value="meat" checked>
+            <b>The Butcherer</b><small>Power</small>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>130</dd></div><div><dt>Heal</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
+          </label>
+          <label class="class-card" style="--accent:#3a9b4a">
+            <input type="radio" name="cls" value="plant">
+            <b>The Guarden Gardian</b><small>Recovery</small>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Heal</dt><dd>200</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
+          </label>
+          <label class="class-card" style="--accent:#d9a227">
+            <input type="radio" name="cls" value="carbs">
+            <b>The Sugarmancer</b><small>Spread</small>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Heal</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>50</dd></div></dl>
+          </label>
+        </fieldset>
+        <p id="class-desc" class="class-desc"></p>
+        <button type="submit" class="primary">Join game</button>
+        <button type="button" id="open-alliance" class="alliance-btn">⚑ Join Alliance</button>
+        <p id="alliance-status" class="hint alliance-status">Playing solo</p>
+        <p id="join-status" class="hint">Needs camera + mic. Everyone joins the same game.</p>
+      </form>
+    </section>
+
+    <!-- all-time leaderboards: saved on the server, everyone who has ever joined, visible to anyone -->
+    <section class="board-wrap">
+      <h2 class="section-title">All-time leaderboards <small id="online-lobby"></small></h2>
+      <div class="board-tabs" role="tablist" aria-label="Leaderboards">
+        <button type="button" role="tab" class="board-tab" data-board="kills" aria-selected="true">⚔ Kills</button>
+        <button type="button" role="tab" class="board-tab" data-board="deaths" aria-selected="false">🛡 Fewest deaths</button>
+        <button type="button" role="tab" class="board-tab" data-board="coins" aria-selected="false">🪙 Money</button>
+        <button type="button" role="tab" class="board-tab" data-board="alliance" aria-selected="false">⚑ Alliance</button>
+      </div>
+      <!-- player boards (kills / fewest deaths / money): same rows, different order -->
+      <div class="panel board" id="player-board" role="tabpanel">
+        <div class="board-scroll" tabindex="0">
+          <table>
+            <thead><tr><th>#</th><th>Player</th><th class="n" data-col="kills">Kills</th><th class="n" data-col="deaths">Deaths</th><th class="n" data-col="coins">Coins</th></tr></thead>
+            <tbody id="board-body"></tbody>
+          </table>
+          <p id="board-empty" class="board-empty">No one has played yet. Be the first!</p>
+        </div>
+      </div>
+      <!-- alliance board: members' combined coins, kills and deaths -->
+      <div class="panel board" id="alliance-board" role="tabpanel" hidden>
+        <div class="board-scroll" tabindex="0">
+          <table>
+            <thead><tr><th>#</th><th>Alliance</th><th class="n">Coins</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead>
+            <tbody id="alliance-body"></tbody>
+          </table>
+          <p id="alliance-empty" class="board-empty">No alliances yet. Start one with “Join an alliance”.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- always-visible corner buttons -->
+    <nav class="corner-nav" aria-label="More">
+      <div class="corner-left">
+        <!-- always-on QR code: opens the game's permanent link (GAME_URL in game.js) -->
+        <button id="lobby-qr" class="lobby-qr" type="button" aria-label="Show the QR code full screen so a friend can scan it">
+          <span id="lobby-qr-code" class="lobby-qr-code"></span>
+          <small>Tap to enlarge</small>
+        </button>
+        <button id="open-collection" class="corner-btn" type="button"><span>🍽</span>Collection</button>
+      </div>
+      <button id="open-howto" class="corner-btn" type="button"><span>?</span>How to play</button>
+    </nav>
+  </section>
+
+  <!-- full-screen QR: big and high-contrast so another phone's camera can read it -->
+  <dialog id="qr-big" class="qr-big">
+    <div id="qr-big-code" class="qr-big-code"></div>
+    <p>Scan with your phone camera to play</p>
+    <strong id="qr-big-url"></strong>
+    <button type="button" class="primary" id="qr-big-close">Done</button>
+  </dialog>
+
+  <!-- Alliance sheet -->
+  <dialog id="alliance-sheet" class="sheet">
+    <div class="sheet-head">
+      <h2>Join Alliance</h2>
+      <button class="sheet-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <!-- step 1: join or create -->
+    <div id="alliance-home" class="alliance-view">
+      <p class="sheet-sub">You play solo unless you join an alliance. Allies show up in a green box and can't hit each other.</p>
+      <div class="alliance-choices">
+        <button type="button" id="alliance-go-join" class="choice"><span>🔍</span><b>Join</b><small>Find an alliance</small></button>
+        <button type="button" id="alliance-go-create" class="choice"><span>⚑</span><b>Create own alliance</b><small>Start a new one</small></button>
+      </div>
+    </div>
+    <!-- join: search + list -->
+    <div id="alliance-join" class="alliance-view" hidden>
+      <input id="alliance-search" type="search" autocomplete="off" placeholder="🔍 Search alliances" aria-label="Search alliances">
+      <ul id="alliance-list" class="alliance-list"></ul>
+      <button type="button" class="ghost alliance-back">← Back</button>
+    </div>
+    <!-- create: name -->
+    <form id="alliance-create" class="alliance-view" hidden>
+      <p class="sheet-sub">Name your alliance. Friends can then find it under Join.</p>
+      <div class="alliance-new">
+        <input id="alliance-name" maxlength="20" autocomplete="off" placeholder="Alliance name" aria-label="Alliance name" required>
+        <button type="submit" class="primary">Create</button>
+      </div>
+      <p id="alliance-create-msg" class="hint"></p>
+      <button type="button" class="ghost alliance-back">← Back</button>
+    </form>
+  </dialog>
+
+  <!-- Collection sheet -->
+  <dialog id="collection" class="sheet">
+    <div class="sheet-head">
+      <h2>Collection</h2>
+      <button class="sheet-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p class="sheet-sub">Your food plates. Each plate can carry a blessing that helps you in battle. Earn coins to unlock more. <b id="my-coins"></b></p>
+    <div id="plate-detail" class="plate-detail"></div>
+    <div id="plate-grid" class="plate-grid"></div>
+  </dialog>
+
+  <!-- How to play sheet -->
+  <dialog id="howto" class="sheet">
+    <div class="sheet-head">
+      <h2>How to play</h2>
+      <button class="sheet-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <ol class="steps">
+      <li><b>Pick a class</b><span><em class="kw">The Butcherer</em>: +30% damage up close.<br><em class="kw">The Guarden Gardian</em>: heals 2× faster.<br><em class="kw">The Sugarmancer</em>: every 3rd hit bounces to a nearby player for 50% damage.</span></li>
+      <li><b>Solo or alliance</b></li>
+      <li><b>Scan your face</b></li>
+      <li><b>Pick your loadout</b><span><em class="kw">🃏 Draw a card</em> from the real deck: that's your one melee weapon. Tap the same card in the loadout (slot 1).<br><em class="kw">🍴 Fork</em>: 5 damage, close.<br><em class="kw">🔪 Knife</em>: 5 damage, close, plus bleeding (1 per second for 3 seconds, stacks).<br><em class="kw">🥄 Spoon</em>: 4 damage, close. 3% chance to block any attack.<br><em class="kw">🥢 Chopstick</em>: 5 damage, up to 2 m.<br>Slots 2–3: <em class="kw">📷 Plate food</em>. Scan the real food on your plate: each item = 10 throws of 2.5 damage at any range. No reload.<br>Slot 4 is always your plate.</span></li>
+      <li><b>Plates &amp; blessings</b><span>Your Collection plate brings its blessing:<br><em class="kw">The Open Seat</em>: shield below 25% health.<br><em class="kw">The Wanderer&#39;s Offering</em>: attacks recharge 10% faster.<br><em class="kw">The Kilnward</em>: shield below 25% that heals 5%.<br><em class="kw">The Iron Vow</em>: your alliance gets +5% health.<br><em class="kw">The Divided Threshold</em>: far throws hit like close ones for 10 seconds.<br><em class="kw">The Hearthwell</em>: healing starts sooner and is 2% faster.<br><em class="kw">The First Harvest</em>: revive once at full health.<br><em class="kw">The Unfinished Feast</em>: +50% damage below 25% health.</span></li>
+      <li><b>Attack &amp; block</b><span>Aim at a player and tap their <em class="kw">blue box</em>. Hold <em class="kw">Block</em> to raise your plate: it stops 7 attacks, then breaks.</span></li>
+      <li><b>Out of food? Rescan</b><span>An empty slot becomes <em class="kw">📷 Scan plate</em>: you get 15 seconds of protection to scan more food. Miss it and wait 20 seconds to try again.</span></li>
+      <li><b>Healing</b><span>Health refills 3 seconds after your last hit. Tap <em class="kw">❤️‍🩹 Heal</em> (or press H, or say “heal”) for +25 health, then wait 10 seconds.</span></li>
+      <li><b>Stuff them</b><span>Knock a player to 0 health to <em class="kw">stuff</em> them: you get <em class="kw">🪙 50</em> and <em class="kw">full health</em>. They go back to the lobby.</span></li>
+    </ol>
+    <div class="share">
+      <div id="qr" class="qr" aria-label="QR code to open this page"></div>
+      <div><span>Invite friends: scan to join</span><strong id="share-url">this page</strong></div>
+    </div>
+  </dialog>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="game" hidden>
+    <video id="camera" autoplay playsinline muted></video>
+    <div id="cam-fallback" class="cam-fallback" hidden>Camera unavailable. Allow camera access and rejoin.</div>
+    <div id="faces" class="faces"></div>
+    <div id="arena" class="arena"></div>
+    <div class="reticle" aria-hidden="true"><span></span></div>
+    <div id="flash" class="flash"></div>
+    <div id="bubble" class="bubble" hidden><span>🛡 Second Serving</span></div>
+    <div id="guard" class="guard" aria-hidden="true"></div>
+
+    <div class="hud-top">
+      <div class="me">
+        <b id="hud-name">Player</b>
+        <small id="hud-alliance" class="hud-alliance" hidden></small>
+        <div class="bar hp"><i id="hp-fill"></i><span id="hp-text">100</span></div>
+      </div>
+      <div class="stats">
+        <span title="Coins">🪙 <b id="coins">0</b></span>
+        <span title="Hits">🎯 <b id="kills">0</b></span>
+        <span title="Players online">👥 <b id="online">0</b></span>
+      </div>
+      <button id="quit" class="ghost" type="button">Leave</button>
+    </div>
+
+    <div id="feed" class="feed" aria-live="polite"></div>
+
+    <div class="bottom">
+      <div class="hotbar-wrap">
+        <small id="ammo-hint" class="ammo-hint">Tap a blue box to attack</small>
+        <div class="hotbar-row">
+          <div id="hotbar" class="hotbar" role="group" aria-label="Weapon slots"></div>
+          <!-- slot 4 (locked): your plate. Hold it to block; it also carries your blessing -->
+          <button id="block" class="block-btn" type="button" aria-label="Slot 4, your plate: hold to block">
+            <em class="slot-lock" aria-hidden="true">🔒</em>
+            <span id="block-plate" class="plate-thumb"></span>
+            <b id="block-label">Block</b>
+            <i class="dur"><i id="block-dur"></i></i>
+          </button>
+        </div>
+      </div>
+      <button id="heal" class="heal-btn" type="button" aria-label="Heal 25 health">
+        <span>❤️‍🩹</span><b id="heal-label">+25</b>
+        <i class="heal-cd" id="heal-cd"></i>
+      </button>
+      <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="Toggle voice">🎙</button>
+    </div>
+
+    <div id="ko" class="overlay" hidden>
+      <div class="panel result">
+        <h2>Stuffed!</h2>
+        <p id="ko-text"></p>
+      </div>
+    </div>
+
+    <!-- loadout: 3 weapon slots + a locked 4th slot for your plate, chosen right after the face scan -->
+    <div id="loadout" class="overlay scan" hidden>
+      <div class="panel scan-dialog loadout-panel">
+        <h2>Choose your loadout</h2>
+        <p class="scan-sub">Slot 1: the card you drew. Slots 2–3: food from your plate. Slot 4 is locked to your plate.</p>
+        <div id="loadout-slots" class="slots"></div>
+        <!-- melee weapon = the card the player drew from the real deck -->
+        <h3 class="card-title">🃏 Which card did you draw?</h3>
+        <div id="card-pick" class="card-pick" role="group" aria-label="The card you drew"></div>
+        <p id="card-desc" class="hint card-desc"></p>
+        <div id="plate-pick" class="plate-pick" hidden></div>
+        <p id="plate-pick-msg" class="hint plate-pick-msg"></p>
+        <div class="plate-food">
+          <button id="plate-food-scan" class="plate-food-btn" type="button">📷 Scan my plate</button>
+          <p id="plate-food-summary" class="hint"></p>
+        </div>
+        <div id="weapon-list" class="weapon-list"></div>
+        <button id="loadout-go" class="primary" type="button">Fight!</button>
+        <button id="loadout-cancel" class="ghost" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- plate scan: opened from the loadout; counts the real food on your plate -->
+    <div id="food-scan" class="overlay scan food-scan" hidden>
+      <div class="panel scan-dialog food-scan-panel">
+        <h2>Scan your plate</h2>
+        <p class="scan-sub">Hold your phone above the plate. Every item = 10 throws.</p>
+        <p id="food-timer" class="food-timer" hidden></p>
+        <div class="food-stage">
+          <video id="food-cam" autoplay playsinline muted></video>
+          <div id="food-boxes" class="food-boxes"></div>
+        </div>
+        <p id="food-status" class="hint food-status"></p>
+        <div id="food-counts" class="food-counts"></div>
+        <button id="food-use" class="primary" type="button" disabled>Use this food</button>
+        <button id="food-cancel" class="ghost" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- face scan: shown right after joining -->
+    <div id="scan" class="overlay scan" hidden>
+      <div class="panel scan-dialog">
+        <h2>Scan your face</h2>
+        <p class="scan-sub">So other players' phones can recognize you.</p>
+        <div id="scan-stage" class="scan-stage">
+          <video id="selfie" autoplay playsinline muted></video>
+          <svg class="scan-ring" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="track" cx="50" cy="50" r="47"></circle>
+            <circle id="scan-progress" class="progress" cx="50" cy="50" r="47"></circle>
+          </svg>
+          <div class="scan-check">✓</div>
+        </div>
+        <p id="scan-step" class="scan-step">Loading face recognition…</p>
+        <ol id="scan-dots" class="scan-dots"><li></li><li></li><li></li><li></li></ol>
+        <button id="scan-retry" class="primary" type="button" hidden>Try again</button>
+        <button id="scan-cancel" class="ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script type="module" src="plate3d.js?v=25"></script>
+<!-- face + body tracking run in Web Workers: face-worker.js (ONNX Runtime Web + InsightFace), body-worker.js (MediaPipe) -->
+<script src="config.js"></script>
+<script src="sfx.js?v=1" defer></script>
+<script src="game.js?v=44" defer></script>
+</body>
+</html>

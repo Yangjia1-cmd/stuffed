@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOOD FIGHT: plate rim QR design</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Bungee&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="plate-rim-designs.js?v=38"></script>
+<style>
+  :root { --ink:#1d1b18; --line:#ddd8cf; --bg:#f7f5f0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Space Grotesk",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { display:grid; grid-template-columns: minmax(280px,340px) 1fr; gap:32px; max-width:1200px; margin:0 auto; padding:32px; }
+  h1 { font-family:Bungee,sans-serif; font-weight:400; font-size:26px; margin:0 0 4px; }
+  .sub { margin:0 0 24px; color:#6b665d; font-size:14px; line-height:1.45; }
+  label { display:block; font-size:13px; font-weight:700; margin:18px 0 6px; }
+  input[type=text], input[type=number], select { width:100%; padding:10px 12px; font:inherit; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .row { display:flex; gap:8px; align-items:center; font-size:14px; margin-top:10px; }
+  .btns { display:flex; gap:8px; margin-top:24px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:700; padding:10px 16px; border-radius:10px; border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); }
+  .stats { margin-top:20px; font-size:13px; line-height:1.6; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:10px; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  .warn { color:#b3261e; font-weight:700; }
+  .ok { color:#2e7d32; font-weight:700; }
+  .stage { display:grid; place-items:center; background:#fff; border:1px solid var(--line); border-radius:20px; padding:24px; min-height:520px; }
+  .stage svg { width:min(100%, 720px); height:auto; filter: drop-shadow(0 12px 24px rgba(0,0,0,.12)); }
+  @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; padding:16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section>
+    <h1>Plate rim QR</h1>
+    <p class="sub">Decal artwork for the rim of a FOOD FIGHT plate. Each plate's pattern travels around the rim; the QR code sits at 6 o'clock and opens the game. See every design on <a href="platedesigns.html">platedesigns.html</a>.</p>
+
+    <label for="url">Link the QR opens</label>
+    <input id="url" type="text" spellcheck="false">
+    <div class="row" style="font-size:12px;color:#6b665d;margin-top:6px">Use the address where the game is hosted. A phone can't open <code>localhost</code>.</div>
+
+    <label for="style">Option</label>
+    <select id="style"></select>
+
+    <label for="plate">Plate</label>
+    <select id="plate"></select>
+
+    <label for="diam">Plate diameter (cm)</label>
+    <input id="diam" type="number" min="15" max="40" step="0.5" value="27">
+
+    <div class="row"><input id="guides" type="checkbox" checked><label for="guides" style="margin:0;font-weight:500">Show the food‑area guide (not exported)</label></div>
+
+    <div class="btns">
+      <button id="dl-svg">Download SVG</button>
+      <button id="dl-png" class="ghost">Download PNG (300 dpi)</button>
+    </div>
+
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="stage" id="stage" aria-label="Plate rim design preview"></section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+// printed plates must always open the permanent Railway address (override with ?url=...)
+$("#url").value = params.get("url") || PlateRim.DEFAULT_URL;
+$("#style").innerHTML = PlateRim.STYLES.map((s) => `<option value="${s.id}">${s.num}. ${s.name}</option>`).join("");
+$("#style").value = params.get("style") || "tiles";
+const style = () => $("#style").value;
+$("#plate").innerHTML = PlateRim.PLATES.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+$("#plate").value = params.get("plate") || "willow";
+const url = () => $("#url").value.trim() || " ";
+const cm = () => +$("#diam").value || 27;
+
+function render() {
+  $("#stage").innerHTML = PlateRim.build(url(), $("#plate").value, { guides: $("#guides").checked, style: style() });
+  const i = PlateRim.qrInfo(url(), cm(), style());
+  $("#stats").innerHTML = `
+    QR code: <b>${i.qrMm.toFixed(1)} mm</b> square, ${i.modules}×${i.modules} modules<br>
+    Smallest dot: <b>${i.moduleMm.toFixed(2)} mm</b> ${i.moduleMm < .8 ? '<span class="warn">too small: shorten the link</span>' : '<span class="ok">scannable</span>'}<br>
+    Rim width: <b>${i.rimMm.toFixed(1)} mm</b><br>
+    ${/localhost|127\.0\.0\.1/.test(url()) ? '<span class="warn">localhost only works on this computer. Phones need a network or hosted address.</span>' : ""}`;
+}
+["#url", "#style", "#plate", "#diam", "#guides"].forEach((s) => $(s).addEventListener("input", render));
+$("#dl-svg").addEventListener("click", () => PlateRim.downloadSVG(url(), $("#plate").value, style()));
+$("#dl-png").addEventListener("click", () => PlateRim.downloadPNG(url(), $("#plate").value, cm(), style()));
+render();
+</script>
+</body>
+</html>
