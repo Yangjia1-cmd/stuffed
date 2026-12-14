@@ -7,53 +7,54 @@
 //               ff:pause  {detail: boolean}                 -> stops/starts rotation
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
-// Plates for the Collection. `cost` = all-time coins needed to unlock.
+// Plates for the Collection. Everyone can use every plate.
+// `foods` = what is on the plate (same as the laser-cut plate and PLATE_MENUS below).
 // `blessing` = the passive effect the plate gives in battle (applied by the server).
 export const PLATES = [
-  { id: "porcelain",  name: "The Open Seat",     cost: 0,    body: "#f6f5f1", rim: "#d9d6cf", rough: 0.25, metal: 0,
+  { id: "porcelain", foods: "Ramen, onigiri, drumstick, apple, sushi, steak, pizza, cookie, egg",  name: "The Open Seat",     body: "#f6f5f1", rim: "#d9d6cf", rough: 0.25, metal: 0,
     blessing: {
       name: "Second Serving",
       flavor: "A plate set for an unexpected guest. Its blessing promises that there is always room for one more, and another chance for you.",
       effect: "Health below 25% = 3 second shield",
     } },
-  { id: "willow",     name: "The Wanderer's Offering", cost: 100, body: "#2f62b8", rim: "#ffffff", rough: 0.25, metal: 0,
+  { id: "willow", foods: "Ramen, onigiri, sushi, egg",     name: "The Wanderer's Offering", body: "#2f62b8", rim: "#ffffff", rough: 0.25, metal: 0,
     blessing: {
       name: "Fast Food",
       flavor: "A light dish carried by travelers and left behind after a shared meal. It represents generosity without attachment.",
       effect: "+10% faster attack cooldown",
     } },
-  { id: "butcher",    name: "The Kilnward",      cost: 250,  body: "#8a3a24", rim: "#e0a24a", rough: 0.15, metal: 0.1,
+  { id: "butcher", foods: "Cookies, donuts, cupcake",    name: "The Kilnward",      body: "#8a3a24", rim: "#e0a24a", rough: 0.15, metal: 0.1,
     blessing: {
       name: "Guardie",
       flavor: "A ceremonial plate hardened in sacred fire. Its unbroken glaze represents shelter and endurance.",
       effect: "Health below 25% = 3 second shield. Shield heals health by 5% (does not stack)",
     } },
-  { id: "terracotta", name: "The Iron Vow",      cost: 500,  body: "#c9cdd3", rim: "#a9afb8", rough: 0.45, metal: 0.3,
+  { id: "terracotta", foods: "Burger, pizza, drumstick", name: "The Iron Vow",      body: "#c9cdd3", rim: "#a9afb8", rough: 0.45, metal: 0.3,
     blessing: {
       name: "The Anchoral",
       flavor: "A plate used when companions swear to stand together. Its weight represents a promise that cannot be moved.",
       effect: "Alliance gives 5% more health",
     } },
-  { id: "golden",     name: "The Divided Threshold", cost: 1000, body: "#efe6d2", rim: "#b08a3e", rough: 0.3, metal: 0.25,
+  { id: "golden", foods: "Apple, carrot, watermelon",     name: "The Divided Threshold", body: "#efe6d2", rim: "#b08a3e", rough: 0.3, metal: 0.25,
     dividers: true,
     blessing: {
       name: "Full Course",
       flavor: "Three portions offered as equals. It represents balance: no single ingredient carries the feast alone.",
       effect: "Melee and ranged attacks do the same damage for 10 seconds",
     } },
-  { id: "midnight",   name: "The Hearthwell",    cost: 2000, body: "#f6e4cb", rim: "#d8742a", rough: 0.35, metal: 0.05,
+  { id: "midnight", foods: "Steak, drumstick, carrot, burger",   name: "The Hearthwell",    body: "#f6e4cb", rim: "#d8742a", rough: 0.35, metal: 0.05,
     blessing: {
       name: "Soul Path",
       flavor: "Comfort, restoration and being welcomed.",
       effect: "Healing cooldown 1 second faster and 2% heals faster",
     } },
-  { id: "harvest",    name: "The First Harvest", cost: 3500, body: "#f4f1e2", rim: "#6a9e3f", rough: 0.4, metal: 0,
+  { id: "harvest", foods: "Egg, cupcake, apple, donut",    name: "The First Harvest", body: "#f4f1e2", rim: "#6a9e3f", rough: 0.4, metal: 0,
     blessing: {
       name: "Fresh Start",
       flavor: "A plate carved for the first meal of a new season. It represents renewal after hardship.",
       effect: "Revives player to full health after death",
     } },
-  { id: "unfinished", name: "The Unfinished Feast", cost: 5000, body: "#e4ddd0", rim: "#5b4a3a", rough: 0.5, metal: 0,
+  { id: "unfinished", foods: "Onigiri, watermelon, drumstick, cupcake", name: "The Unfinished Feast", body: "#e4ddd0", rim: "#5b4a3a", rough: 0.5, metal: 0,
     broken: true,
     blessing: {
       name: "Last Bite",
@@ -197,7 +198,9 @@ function init(host) {
   spin.add(dividers);
 
   let menu = null;   // the current plate's own meal, if it has one
+  let plateId = null;
   function setPlate(id) {
+    plateId = id;
     const oldMenu = menu;
     menu = PLATE_MENUS[id] || null;
     const p = PLATES.find((x) => x.id === id) || PLATES[0];
@@ -466,6 +469,28 @@ function init(host) {
     renderer.render(scene, camera);
   }
 
+  // A still picture of every plate with its food (for the "Which plate did you get?" screen).
+  // Draws each one with this same renderer, then puts the lobby plate back as it was.
+  let pictures = null;
+  window.FF_PLATE_PICTURES = () => {
+    if (pictures) return pictures;
+    const was = { id: plateId, cls: currentCls, turn: spin.rotation.y, y: tilt.position.y, w: el.width, h: el.height, aspect: camera.aspect };
+    const pics = {};
+    renderer.setSize(120, 120, false);
+    camera.aspect = 1; camera.updateProjectionMatrix();
+    spin.rotation.y = 0; tilt.position.y = 0; food.scale.set(1, 1, 1);
+    for (const p of PLATES) {
+      setPlate(p.id); setFood(currentCls);
+      drawFrame();
+      pics[p.id] = el.toDataURL();   // read back right after drawing, before the browser clears it
+    }
+    renderer.setSize(was.w, was.h, false);
+    camera.aspect = was.aspect; camera.updateProjectionMatrix();
+    spin.rotation.y = was.turn; tilt.position.y = was.y;
+    setPlate(was.id); setFood(was.cls);
+    return (pictures = pics);
+  };
+
   const lobby = document.getElementById("lobby");
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
@@ -477,6 +502,10 @@ function init(host) {
     }
     tilt.position.y = paused ? 0 : Math.sin(now / 900) * 0.05;
     if (pop > 0) { pop = Math.max(0, pop - dt * 3); const s = 1 + Math.sin(pop * Math.PI) * 0.15; food.scale.set(s, s, s); }
+    drawFrame();
+  });
+
+  function drawFrame() {
     renderer.clear();
     if (menu) {
       // full plate of food: draw the plate first, then the food on top of it, so the plate's surface
@@ -490,7 +519,7 @@ function init(host) {
       drawOutlined(false);
       under.forEach((o) => { o.visible = true; });
     } else drawOutlined();
-  });
+  }
 
   setPlate(localStorage.getItem("foodfight.plate") || "porcelain");
   setFood(document.querySelector("input[name=cls]:checked")?.value || "meat");

@@ -252,6 +252,34 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .plate-detail b { font-weight: 900; }
 /* plate icons get the same dark pixel outline as the 3D models */
 .plate-thumb { box-shadow: 0 0 0 2px #2b1f1b, 3px 3px 0 2px #2b1f1b33; }
+/* Collection: The First Harvest is the same red as its page background */
+#plate-grid [data-id="harvest"] .plate-thumb,
+#plate-detail .plate-thumb[data-plate-id="harvest"] { --body: #8a3a24 !important; }
+/* Collection: The Unfinished Feast is the same brown as its page background */
+#plate-grid [data-id="unfinished"] .plate-thumb,
+#plate-detail .plate-thumb[data-plate-id="unfinished"] { --body: #655240 !important; }
+
+/* shop: above How to play, one row per item with its price as the button */
+.corner-right { display: grid; justify-items: end; gap: 10px; }
+#open-shop span { box-sizing: border-box; border: 2px solid var(--line); background: #fff; }
+.shop-wallet { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--cell); font-weight: 900; }
+.shop-wallet[hidden] { display: none; }
+.shop-wallet + .shop-wallet { border-top: 0; }
+.shop-wallet b:last-child { flex: none; }
+.shop-wallet b:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-hint, .shop-msg { margin: 8px 0; font-weight: 700; color: var(--ink); }
+.shop-hint:empty { display: none; }
+.shop-msg { min-height: 1.4em; margin-bottom: 0; }
+.shop-list { list-style: none; margin: 12px 0 0; padding: 0; border: 1px solid var(--line); }
+.shop-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 12px; background: var(--panel); }
+.shop-list li + li { border-top: 1px solid var(--line); }
+.shop-icon { text-align: center; font-size: 1.15rem; }
+.shop-list b { display: block; font-weight: 900; }
+.shop-list small { display: block; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.shop-list select { width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font: inherit; font-size: 1rem; }
+.shop-list button { min-width: 78px; min-height: 44px; padding: 0 12px; border-radius: 0; background: var(--ink); color: #fff; font-weight: 800; }
+.shop-list .team-pay { grid-column: 2 / -1; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.shop-list button:disabled { opacity: .35; cursor: not-allowed; }
 
 /* how to play */
 .steps li::before { box-sizing: border-box; border: 2px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font-family: var(--display); font-weight: 900; }
@@ -340,13 +368,14 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .hot.rescan { border: 2px solid var(--blue); background: var(--cell); color: var(--blue); font-weight: 800; }
 .hot.rescan.cooling { border-style: dashed; border-color: var(--muted); color: var(--muted); }
 
-/* ---------- leaderboard tabs: Kills / Fewest deaths / Money / Alliance ---------- */
-.board-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-bottom: 8px; border: 1px solid var(--line); }
+/* ---------- leaderboard tabs: Last player standing / Kills / Fewest deaths / Alliance ---------- */
+.board-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; margin-bottom: 8px; border: 1px solid var(--line); }
 .board-tab {
   border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--panel); color: var(--ink);
   font-family: var(--narrow); font-weight: 700; font-size: .74rem; padding: 9px 2px; cursor: pointer;
 }
-.board-tab:first-child { border-left: 0; }
+.board-tab:nth-child(odd) { border-left: 0; }
+.board-tab:nth-child(n+3) { border-top: 1px solid var(--line); }
 .board-tab[aria-selected="true"] { background: var(--ink); color: var(--bg); }
 th.key { color: var(--blue); }
 td.n.key { font-size: 1.1rem; }
@@ -457,7 +486,26 @@ td.n.key { font-size: 1.1rem; }
 :root[data-theme="unfinished"] .melee-card.picked,
 :root[data-theme="unfinished"] .melee-card.picked small { color: #fff; }
 
-/* ---------- pick a card: four face-down cards, shown after the face scan ---------- */
+/* ---------- which plate did you get: shown after the face scan ---------- */
+.plate-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.plate-choices {
+  display: grid; grid-template-columns: repeat(2, 1fr); flex: 0 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); background: var(--line); gap: 1px;
+}
+.plate-choice {
+  display: grid; justify-items: center; align-content: start; gap: 3px; padding: 4px 8px 12px;
+  border: 0; border-radius: 0; background: #fff; color: var(--ink); font: inherit; text-align: center;
+}
+.plate-choice img { width: 120px; height: 84px; object-fit: cover; image-rendering: pixelated; }
+.plate-choice .plate-thumb { margin: 10px 0; }
+.plate-choice b { font-family: var(--display); font-weight: 900; font-size: .86rem; line-height: 1.1; }
+.plate-choice small { font-family: var(--narrow); font-size: .76rem; line-height: 1.2; color: #5d6168; }
+.plate-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 4px var(--blue); }
+.plate-desc { min-height: 2.8em; margin: 10px 0; line-height: 1.35; }
+.plate-panel .primary, .plate-panel .ghost { flex: none; }
+.plate-panel .primary:disabled { opacity: .4; }
+
+/* ---------- pick a card: four face-down cards, shown after the plate ---------- */
 .card-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; width: min(100%, 270px); margin: 0 auto 18px; }
 .melee-card {
   position: relative; aspect-ratio: 5 / 7; display: grid; place-content: center; justify-items: center; gap: 2px;

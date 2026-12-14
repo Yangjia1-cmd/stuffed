@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,900&family=Archivo+Narrow:wght@500;700&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=33">
+  <link rel="stylesheet" href="style.css?v=34">
   <!-- spec-sheet look (grey paper, thin black rules, heavy grotesque type) -->
-  <link rel="stylesheet" href="retro.css?v=48">
+  <link rel="stylesheet" href="retro.css?v=55">
 </head>
 <body>
 <main>
@@ -44,17 +44,17 @@
           <label class="class-card" style="--accent:#d6453d">
             <input type="radio" name="cls" value="meat" checked>
             <b>The Butcherer</b><small>Power</small>
-            <dl class="class-stats"><div><dt>Melee</dt><dd>130</dd></div><div><dt>Heal</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>130</dd></div><div><dt>Health</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
           </label>
           <label class="class-card" style="--accent:#3a9b4a">
             <input type="radio" name="cls" value="plant">
-            <b>The Guarden Gardian</b><small>Recovery</small>
-            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Heal</dt><dd>200</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
+            <b>The Guarden Gardian</b><small>Health</small>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Health</dt><dd>200</dd></div><div><dt>Bounce</dt><dd>0</dd></div></dl>
           </label>
           <label class="class-card" style="--accent:#d9a227">
             <input type="radio" name="cls" value="carbs">
             <b>The Sugarmancer</b><small>Spread</small>
-            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Heal</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>50</dd></div></dl>
+            <dl class="class-stats"><div><dt>Melee</dt><dd>100</dd></div><div><dt>Health</dt><dd>100</dd></div><div><dt>Bounce</dt><dd>50</dd></div></dl>
           </label>
         </fieldset>
         <p id="class-desc" class="class-desc"></p>
@@ -77,26 +77,26 @@
       <!-- the folded napkin: tabs and both boards sit inside it -->
       <div class="napkin">
         <div class="board-tabs" role="tablist" aria-label="Leaderboards">
-          <button type="button" role="tab" class="board-tab" data-board="kills" aria-selected="true">⚔ Kills</button>
+          <button type="button" role="tab" class="board-tab" data-board="best" aria-selected="true">🏆 Last player standing</button>
+          <button type="button" role="tab" class="board-tab" data-board="kills" aria-selected="false">⚔ Kills</button>
           <button type="button" role="tab" class="board-tab" data-board="deaths" aria-selected="false">🛡 Fewest deaths</button>
-          <button type="button" role="tab" class="board-tab" data-board="coins" aria-selected="false">🪙 Money</button>
           <button type="button" role="tab" class="board-tab" data-board="alliance" aria-selected="false">⚑ Alliance</button>
         </div>
-        <!-- player boards (kills / fewest deaths / money): same rows, different order -->
+        <!-- player boards (last player standing / kills / fewest deaths): same rows, different order -->
         <div class="panel board" id="player-board" role="tabpanel">
           <div class="board-scroll" tabindex="0">
             <table>
-              <thead><tr><th>#</th><th>Player</th><th class="n" data-col="kills">Kills</th><th class="n" data-col="deaths">Deaths</th><th class="n" data-col="coins">Coins</th></tr></thead>
+              <thead><tr><th>#</th><th>Player</th><th class="n" data-col="best">In 1 life</th><th class="n" data-col="kills">Kills</th><th class="n" data-col="deaths">Deaths</th></tr></thead>
               <tbody id="board-body"></tbody>
             </table>
             <p id="board-empty" class="board-empty">No one has played yet. Be the first!</p>
           </div>
         </div>
-        <!-- alliance board: members' combined coins, kills and deaths -->
+        <!-- alliance board: members' combined kills and deaths -->
         <div class="panel board" id="alliance-board" role="tabpanel" hidden>
           <div class="board-scroll" tabindex="0">
             <table>
-              <thead><tr><th>#</th><th>Alliance</th><th class="n">Coins</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead>
+              <thead><tr><th>#</th><th>Alliance</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead>
               <tbody id="alliance-body"></tbody>
             </table>
             <p id="alliance-empty" class="board-empty">No alliances yet. Start one with “Join an alliance”.</p>
@@ -115,7 +115,10 @@
         </button>
         <button id="open-collection" class="corner-btn" type="button"><span>🍽</span>Collection</button>
       </div>
-      <button id="open-howto" class="corner-btn" type="button"><span>?</span>How to play</button>
+      <div class="corner-right">
+        <button id="open-shop" class="corner-btn" type="button"><span>🪙</span>Shop</button>
+        <button id="open-howto" class="corner-btn" type="button"><span>?</span>How to play</button>
+      </div>
     </nav>
   </section>
 
@@ -165,9 +168,23 @@
       <h2>Collection</h2>
       <button class="sheet-close" type="button" aria-label="Close">✕</button>
     </div>
-    <p class="sheet-sub">Your food plates. Each plate can carry a blessing that helps you in battle. Earn coins to unlock more. <b id="my-coins"></b></p>
+    <p class="sheet-sub">Your food plates. Each plate can carry a blessing that helps you in battle.</p>
     <div id="plate-detail" class="plate-detail"></div>
     <div id="plate-grid" class="plate-grid"></div>
+  </dialog>
+
+  <!-- Shop sheet: spend coins on leaderboard numbers -->
+  <dialog id="shop" class="sheet">
+    <div class="sheet-head">
+      <h2>Shop</h2>
+      <button class="sheet-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p class="sheet-sub">Every kill earns 50 coins. What you buy only changes the Kills and Fewest deaths leaderboards.</p>
+    <div class="shop-wallet"><b id="shop-who"></b><b id="shop-coins"></b></div>
+    <div id="shop-team" class="shop-wallet" hidden><b id="shop-team-name"></b><b id="shop-team-coins"></b></div>
+    <p id="shop-hint" class="hint shop-hint"></p>
+    <ul id="shop-list" class="shop-list"></ul>
+    <p id="shop-msg" class="hint shop-msg" aria-live="polite"></p>
   </dialog>
 
   <!-- How to play sheet -->
@@ -177,16 +194,20 @@
       <button class="sheet-close" type="button" aria-label="Close">✕</button>
     </div>
     <ol class="steps">
-      <li><b>Pick a class</b><span><em class="kw">The Butcherer</em>: +30% damage up close.<br><em class="kw">The Guarden Gardian</em>: heals 2× faster.<br><em class="kw">The Sugarmancer</em>: every 3rd hit bounces to a nearby player for 50% damage.</span></li>
+      <li><b>Pick a class</b><span><em class="kw">The Butcherer</em>: +30% damage up close.<br><em class="kw">The Guarden Gardian</em>: starts with 200 health instead of 100.<br><em class="kw">The Sugarmancer</em>: every 3rd hit bounces to a nearby player for 50% damage.</span></li>
       <li><b>Solo or alliance</b></li>
       <li><b>Scan your face</b></li>
+      <li><b>Enter your plate</b><span>Choose the plate you got in real life. Match the <em class="kw">food</em> on it to the plate on screen.</span></li>
       <li><b>Pick a card</b><span>Four face-down cards. Tap one to flip it: that's your only melee weapon, and there are no second picks.<br><em class="kw">🍴 Fork</em>: 5 damage, close.<br><em class="kw">🔪 Knife</em>: 5 damage, close, plus bleeding (1 per second for 3 seconds, stacks).<br><em class="kw">🥄 Spoon</em>: 4 damage, close. 3% chance to block any attack.<br><em class="kw">🥢 Chopstick</em>: 5 damage, up to 2 m.</span></li>
       <li><b>Pick your loadout</b><span><em class="kw">📷 Plate food</em> (2 slots): scan the real food on your plate: each item = 10 throws of 2.5 damage at any range. No reload.<br>Your plate always comes with you.</span></li>
       <li><b>Plates &amp; blessings</b><span>Your Collection plate brings its blessing:<br><em class="kw">The Open Seat</em>: shield below 25% health.<br><em class="kw">The Wanderer&#39;s Offering</em>: attacks recharge 10% faster.<br><em class="kw">The Kilnward</em>: shield below 25% that heals 5%.<br><em class="kw">The Iron Vow</em>: your alliance gets +5% health.<br><em class="kw">The Divided Threshold</em>: far throws hit like close ones for 10 seconds.<br><em class="kw">The Hearthwell</em>: healing starts sooner and is 2% faster.<br><em class="kw">The First Harvest</em>: revive once at full health.<br><em class="kw">The Unfinished Feast</em>: +50% damage below 25% health.</span></li>
       <li><b>Attack &amp; block</b><span>Aim at a player and tap their <em class="kw">blue box</em>. Hold <em class="kw">Block</em> to raise your plate: it stops 7 attacks, then breaks.</span></li>
       <li><b>Out of food? Rescan</b><span>An empty slot becomes <em class="kw">📷 Scan plate</em>: you get 15 seconds of protection to scan more food. Miss it and wait 20 seconds to try again.</span></li>
       <li><b>Healing</b><span>Health refills 3 seconds after your last hit. Tap <em class="kw">❤️‍🩹 Heal</em> (or press H) for +25 health, then wait 10 seconds.</span></li>
-      <li><b>Stuff them</b><span>Knock a player to 0 health to <em class="kw">stuff</em> them: you get <em class="kw">🪙 50</em> and <em class="kw">full health</em>. They go back to the lobby.</span></li>
+      <li><b>Stuff them</b><span>Knock a player to 0 health to <em class="kw">stuff</em> them: you get <em class="kw">full health</em> and they go back to the lobby.</span></li>
+      <li><b>If you get stuffed</b><span>You can rejoin as many times as you want. Each life starts at <em class="kw">0 kills</em>.</span></li>
+      <li><b>Shop</b><span>Every kill earns <em class="kw">50 coins</em>. Spend them in the <em class="kw">🪙 Shop</em>:<br><em class="kw">+1 kill</em>: 100 for you, 150 for everyone in your alliance.<br><em class="kw">+1 death</em>: 20 for you, 50 for everyone in your alliance.<br><em class="kw">Take 1 death away</em> from you: 50.<br><em class="kw">Give 1 death</em> to any player: 50.<br>For alliance items, any member can pay with their own coins or <em class="kw">use alliance money</em>: everyone's coins added together. The price is split between members.<br>This only changes the Kills and Fewest deaths leaderboards.</span></li>
+      <li><b>How to win</b><span>The player in <em class="kw">first place</em> on each leaderboard wins:<br><em class="kw">🏆 Last player standing</em>: most kills in one life. Only your best life counts.<br><em class="kw">⚔ Kills</em>: most kills in total.<br><em class="kw">🛡 Fewest deaths</em>: stuffed the fewest times.<br><em class="kw">⚑ Alliance</em>: most kills as a team.</span></li>
     </ol>
     <div class="share">
       <div id="qr" class="qr" aria-label="QR code to open this page"></div>
@@ -212,7 +233,6 @@
         <div class="bar hp"><i id="hp-fill"></i><span id="hp-text">100</span></div>
       </div>
       <div class="stats">
-        <span title="Coins">🪙 <b id="coins">0</b></span>
         <span title="Hits">🎯 <b id="kills">0</b></span>
         <span title="Players online">👥 <b id="online">0</b></span>
       </div>
@@ -248,7 +268,19 @@
       </div>
     </div>
 
-    <!-- pick a card: right after the face scan. The card is the player's only melee weapon -->
+    <!-- which plate did you get: right after the face scan. Matches the player's real plate -->
+    <div id="plate-screen" class="overlay scan" hidden>
+      <div class="panel scan-dialog plate-panel">
+        <h2>Which plate did you get?</h2>
+        <p class="scan-sub">Match the food on your real plate.</p>
+        <div id="plate-choices" class="plate-choices" role="group" aria-label="Plates"></div>
+        <p id="plate-desc" class="hint plate-desc" aria-live="polite"></p>
+        <button id="plate-go" class="primary" type="button" disabled>Choose your plate</button>
+        <button id="plate-cancel" class="ghost" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- pick a card: after the plate. The card is the player's only melee weapon -->
     <div id="card-screen" class="overlay scan" hidden>
       <div class="panel scan-dialog card-panel">
         <h2>Pick a card</h2>
@@ -318,11 +350,11 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script type="module" src="plate3d.js?v=29"></script>
+<script type="module" src="plate3d.js?v=31"></script>
 <!-- face + body tracking run in Web Workers: face-worker.js (ONNX Runtime Web + InsightFace), body-worker.js (MediaPipe) -->
 <script src="config.js"></script>
 <script src="sfx.js?v=1" defer></script>
-<script src="game.js?v=58" defer></script>
+<script src="game.js?v=67" defer></script>
 <script src="sausage.js?v=2" defer></script>
 </body>
 </html>

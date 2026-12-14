@@ -272,7 +272,6 @@ tr.you td { background: var(--soft); }
 .bar i { position: absolute; inset: 0; width: 100%; transition: width .25s; background: var(--ink); }
 .bar span { position: relative; font-size: .65rem; font-weight: 700; padding-left: 6px; line-height: 1; color: #fff; mix-blend-mode: difference; }
 .stats { display: flex; gap: 12px; font-size: .95rem; }
-.me.regen .bar { box-shadow: 0 0 0 2px var(--plant); }
 
 /* battle messages: one line of plain text, no box. The dark edge keeps it readable over the camera */
 .feed {

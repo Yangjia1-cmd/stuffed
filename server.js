@@ -14,27 +14,23 @@ try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
 const BOARD_FILE = path.join(DATA_DIR, "leaderboard.json");
 const ALLIANCE_FILE = path.join(DATA_DIR, "alliances.json");
 
-const MAX_HP = 100;
-const KO_MS = 5000;
+const MAX_HP = 100;   // The Guarden Gardian has more (see CLASSES)
+const KO_MS = 5000;   // a stuffed player stays visible as knocked out this long, then they're removed
 const THROW_GAP_MS = 500;
-const KO_REWARD = 50;
 const CLASSES = {
   meat:  { dmgMul: 1,   regen: 1, bounceEvery: 0, meleeMul: 1.3 }, // The Butcherer: melee attacks deal 30% more damage
-  plant: { dmgMul: 1,   regen: 2, bounceEvery: 0 }, // The Guarden Gardian: heals 2x faster
+  plant: { dmgMul: 1,   regen: 1, bounceEvery: 0, maxHp: 200 }, // The Guarden Gardian: 200 health instead of 100
   carbs: { dmgMul: 1,   regen: 1, bounceEvery: 3 }, // The Sugarmancer: every 3rd hit bounces
 };
 const BOUNCE_SHARE = 0.5; // a bounce deals 50% of the hit that triggered it
 
-// Plates (must match plate3d.js). cost = all-time coins needed to use it.
-// PLAYTEST: every plate is unlocked for everyone. Set to false to require all-time coins again.
-// (game.js has the matching UNLOCK_ALL_PLATES switch.)
-const UNLOCK_ALL_PLATES = true;
-const PLATE_COSTS = { porcelain: 0, willow: 100, butcher: 250, terracotta: 500, golden: 1000, midnight: 2000, harvest: 3500, unfinished: 5000 };
+// Plates (must match plate3d.js). Everyone can use every plate.
+const PLATES = ["porcelain", "willow", "butcher", "terracotta", "golden", "midnight", "harvest", "unfinished"];
 // Low-health shield: once per life, dropping below 25% health grants a small shield
 // (absorbs up to SHIELD_HP damage) for SHIELD_MS. Given by:
 //   The Open Seat  -> blessing "Second Serving"
 //   The Kilnward   -> blessing "Guardie": the shield also heals 5% health each time it activates
-//                     (a flat 5 per shield; it doesn't stack or repeat while the shield is up)
+//                     (5% of max health per shield; it doesn't stack or repeat while the shield is up)
 const SECOND_SERVING = { below: 25, SHIELD_HP: 20, SHIELD_MS: 3000 };
 const SHIELD_PLATES = {
   porcelain: { blessing: "Second Serving", heal: 0 },
@@ -185,13 +181,75 @@ const server = http.createServer((req, res) => {
 let board = {};
 try { board = JSON.parse(fs.readFileSync(BOARD_FILE, "utf8")); } catch { board = {}; }
 let saveTimer = null;
+// best = most kills in one life (the Last player standing board). coins are spent in the Shop.
+// Kills and deaths bought in the Shop are stored apart (shopKills, shopDeaths): they only count on
+// the Kills and Fewest deaths boards, never on Last player standing or Alliance.
+const KO_COINS = 50;
 function boardRow(name) {
   const key = name.toLowerCase();
-  return (board[key] ||= { name, coins: 0, kills: 0, deaths: 0 });
+  return (board[key] ||= { name, best: 0, kills: 0, deaths: 0, coins: 0 });
 }
 function boardList() {
-  return Object.values(board).sort((a, b) => b.coins - a.coins || b.kills - a.kills);
+  return Object.values(board)
+    .sort((a, b) => (b.best || 0) - (a.best || 0) || b.kills - a.kills || a.deaths - b.deaths)
+    .map((r) => ({ name: r.name, alliance: r.alliance, best: r.best || 0, coins: r.coins || 0,
+      kills: r.kills + (r.shopKills || 0), deaths: r.deaths + (r.shopDeaths || 0),
+      realKills: r.kills, realDeaths: r.deaths }));   // without the Shop: breaks ties on Last player standing
 }
+
+/* ---------------- shop ---------------- */
+// who: "me", "alliance" (everyone in your alliance, you included) or "player" (anyone you pick).
+// Must match SHOP in game.js.
+const SHOP = {
+  kill:          { cost: 100, who: "me",       kills: 1 },
+  allianceKill:  { cost: 150, who: "alliance", kills: 1 },
+  death:         { cost: 20,  who: "me",       deaths: 1 },
+  allianceDeath: { cost: 50,  who: "alliance", deaths: 1 },
+  removeDeath:   { cost: 50,  who: "me",       deaths: -1 },
+  giveDeath:     { cost: 50,  who: "player",   deaths: 1 },
+};
+// Alliance money = all members' coins added together. Any member can spend it on alliance items; the
+// price is split evenly (someone with less than their share pays what they have, the rest cover it).
+const coinsOf = (rows) => rows.reduce((sum, r) => sum + (r.coins || 0), 0);
+function splitCost(rows, cost) {
+  const payers = rows.slice().sort((a, b) => (a.coins || 0) - (b.coins || 0));
+  payers.forEach((r, i) => {
+    const pay = Math.min(r.coins || 0, Math.floor(cost / (payers.length - i)));
+    r.coins = (r.coins || 0) - pay;
+    cost -= pay;
+  });
+}
+function buy(name, itemId, targetName, useAllianceMoney) {
+  const fail = (message) => ({ type: "shopResult", ok: false, message });
+  const item = Object.hasOwn(SHOP, itemId) && SHOP[itemId];
+  const find = (n) => { const key = String(n || "").trim().toLowerCase(); return Object.hasOwn(board, key) ? board[key] : null; };
+  const row = find(name);
+  if (!item) return fail("That isn't in the shop.");
+  if (!row) return fail("Play a round first to get on the leaderboard.");
+  let rows = [row];
+  if (item.who === "alliance") {
+    if (!row.alliance) return fail("Play a round in an alliance first.");
+    rows = Object.values(board).filter((r) => r.alliance?.toLowerCase() === row.alliance.toLowerCase());
+  }
+  if (item.who === "player") {
+    const target = find(targetName);
+    if (!target || target === row) return fail("Choose another player first.");
+    rows = [target];
+  }
+  if (item.deaths < 0 && row.deaths + (row.shopDeaths || 0) <= 0) return fail("You have no deaths to take away.");
+  const payers = useAllianceMoney && item.who === "alliance" ? rows : [row];
+  const money = coinsOf(payers);
+  if (money < item.cost) return fail(`${payers === rows ? "Your alliance needs" : "You need"} ${item.cost - money} more coins.`);
+  splitCost(payers, item.cost);
+  for (const r of rows) {
+    if (item.kills) r.shopKills = (r.shopKills || 0) + item.kills;
+    if (item.deaths) r.shopDeaths = (r.shopDeaths || 0) + item.deaths;
+  }
+  const what = item.kills ? "+1 kill" : item.deaths < 0 ? "-1 death" : "+1 death";
+  const whom = item.who === "me" ? "you" : item.who === "player" ? rows[0].name : `everyone in ${row.alliance}`;
+  return { type: "shopResult", ok: true, message: `Bought${payers === rows && item.who === "alliance" ? " with alliance money" : ""}: ${what} for ${whom}.` };
+}
+
 // Created alliances (so others can find and join them before anyone has played in them).
 let registry = {};
 try { registry = JSON.parse(fs.readFileSync(ALLIANCE_FILE, "utf8")); } catch { registry = {}; }
@@ -205,16 +263,16 @@ function registerAlliance(name) {
   return name;
 }
 // Each player row remembers the alliance they last played in; an alliance's score is the
-// combined coins, kills and deaths of its members.
+// combined kills and deaths of its members.
 function allianceList() {
   const teams = {};
-  for (const [key, r] of Object.entries(registry)) teams[key] = { name: r.name, members: 0, coins: 0, kills: 0, deaths: 0 };
+  for (const [key, r] of Object.entries(registry)) teams[key] = { name: r.name, members: 0, kills: 0, deaths: 0 };
   for (const r of Object.values(board)) {
     if (!r.alliance) continue;
-    const t = (teams[r.alliance.toLowerCase()] ||= { name: r.alliance, members: 0, coins: 0, kills: 0, deaths: 0 });
-    t.members++; t.coins += r.coins; t.kills += r.kills; t.deaths += r.deaths;
+    const t = (teams[r.alliance.toLowerCase()] ||= { name: r.alliance, members: 0, kills: 0, deaths: 0 });
+    t.members++; t.kills += r.kills; t.deaths += r.deaths;
   }
-  return Object.values(teams).sort((a, b) => b.coins - a.coins || b.kills - a.kills || a.deaths - b.deaths);
+  return Object.values(teams).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
 }
 const boardMsg = () => ({ type: "board", board: boardList(), alliances: allianceList() });
 function boardChanged() {
@@ -231,11 +289,13 @@ let nextId = 1;
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const broadcast = (msg) => { const s = JSON.stringify(msg); wss.clients.forEach((c) => c.readyState === 1 && c.send(s)); };
 const isKO = (p) => p.koUntil > Date.now();
+
 const isAlly = (a, b) => !!a.allianceKey && a.allianceKey === b.allianceKey;
 function maxHpFor(p) {
-  if (!p.allianceKey) return MAX_HP;
+  const base = CLASSES[p.cls].maxHp || MAX_HP;
+  if (!p.allianceKey) return base;
   const team = [...players.values()].filter((q) => q.allianceKey === p.allianceKey);
-  return team.length >= 2 && team.some((q) => blessed(q, ANCHORAL.plate)) ? MAX_HP + ANCHORAL.bonus : MAX_HP;
+  return team.length >= 2 && team.some((q) => blessed(q, ANCHORAL.plate)) ? base * (1 + ANCHORAL.bonus / 100) : base;
 }
 // re-check everyone's max health after someone joins or leaves; a raised max also adds the extra health
 function recomputeMaxHp() {
@@ -330,31 +390,33 @@ function applyHit(attacker, target, food, cat, { fixed = null, kind = "hit", cha
     target.blessingUsed = true;
     target.shieldHp = SECOND_SERVING.SHIELD_HP;
     target.shieldUntil = Date.now() + SECOND_SERVING.SHIELD_MS;
-    const healed = Math.min(sp.heal, target.maxHp - target.hp);   // Guardie: +5% when the shield comes up
+    const healed = Math.min(Math.round(target.maxHp * sp.heal / 100), target.maxHp - target.hp);   // Guardie: +5% when the shield comes up
     target.hp += healed;
     send(target.ws, { type: "blessing", name: sp.blessing, shield: SECOND_SERVING.SHIELD_HP, ms: SECOND_SERVING.SHIELD_MS, healed, hp: Math.round(target.hp) });
     broadcast({ type: "shield", id: target.id, ms: SECOND_SERVING.SHIELD_MS });
   }
 
   if (target.hp <= 0) {
-    target.koUntil = Date.now() + KO_MS;
+    target.koUntil = Infinity;   // this life is over: they rejoin from the lobby, starting at 0 kills
     target.bleeds = [];
-    attacker.kills++; attacker.coins += KO_REWARD; target.deaths++;
-    const a = boardRow(attacker.name); a.kills++; a.coins += KO_REWARD;
+    attacker.kills++; target.deaths++;
+    const killer = boardRow(attacker.name);
+    killer.kills++; killer.coins = (killer.coins || 0) + KO_COINS;
     boardRow(target.name).deaths++;
     // stuffing someone heals the attacker to max health (and stops any bleeding on them)
     const healed = players.has(attacker.id) && !isKO(attacker);
-    if (healed) { attacker.hp = attacker.maxHp; attacker.bleeds = []; }
-    broadcast({ type: "ko", victimId: target.id, victim: target.name, byId: attacker.id, by: attacker.name, reward: KO_REWARD, healed });
+    if (healed) {
+      attacker.hp = attacker.maxHp; attacker.bleeds = [];
+      // kills this life; keep the highest (a bleed kill after the attacker died doesn't count)
+      const row = boardRow(attacker.name);
+      row.best = Math.max(row.best || 0, attacker.kills);
+    }
+    broadcast({ type: "ko", victimId: target.id, victim: target.name, byId: attacker.id, by: attacker.name, healed, coins: KO_COINS });
     if (healed) broadcast({ type: "hp", hps: { [attacker.id]: Math.round(attacker.hp) } });
     setTimeout(() => {
-      if (!players.has(target.id)) return;
-      target.hp = target.maxHp; target.koUntil = 0;
-      target.blessingUsed = false; target.shieldHp = 0; target.shieldUntil = 0;   // new life
-      target.fullCourseUsed = false; target.fullCourseUntil = 0; target.reviveUsed = false;
-      target.blocking = false;
-      send(target.ws, { type: "respawn", hp: target.hp });
-      fixPlate(target);   // a new life comes with a whole plate
+      if (!players.delete(target.id)) return;
+      clearTimeout(target.plateTimer);
+      recomputeMaxHp();
       sendRoster();
     }, KO_MS);
     sendRoster();
@@ -376,9 +438,7 @@ wss.on("connection", (ws) => {
       if (!name || !CLASSES[msg.cls] || !validSamples(msg.samples)) {
         return send(ws, { type: "error", message: "Join failed: name, class and a face scan are required." });
       }
-      // only allow a plate this name has earned enough all-time coins for
-      const earned = board[name.toLowerCase()]?.coins || 0;
-      const plate = PLATE_COSTS[msg.plate] != null && (UNLOCK_ALL_PLATES || earned >= PLATE_COSTS[msg.plate]) ? msg.plate : "porcelain";
+      const plate = PLATES.includes(msg.plate) ? msg.plate : "porcelain";
       const alliance = cleanAlliance(msg.alliance);
       if (alliance) registerAlliance(alliance);
       const ammo = plateAmmo(msg.plateFood);
@@ -388,7 +448,7 @@ wss.on("connection", (ws) => {
       const picked = [...new Set((Array.isArray(msg.loadout) ? msg.loadout : []).filter((w) => WEAPONS[w] && (!WEAPONS[w].plate || ammo[w])))];
       const card = picked.find((w) => !WEAPONS[w].plate) || "fork";
       const loadout = [card, ...picked.filter((w) => WEAPONS[w].plate)].slice(0, LOADOUT_SLOTS);
-      me = { id: nextId++, ws, name, cls: msg.cls, plate, alliance, allianceKey: alliance.toLowerCase(), hp: MAX_HP, maxHp: MAX_HP, koUntil: 0, samples: msg.samples, coins: 0, kills: 0, deaths: 0, lastThrow: 0,
+      me = { id: nextId++, ws, name, cls: msg.cls, plate, alliance, allianceKey: alliance.toLowerCase(), hp: CLASSES[msg.cls].maxHp || MAX_HP, maxHp: CLASSES[msg.cls].maxHp || MAX_HP, koUntil: 0, samples: msg.samples, kills: 0, deaths: 0, lastThrow: 0,
              blessingUsed: false, shieldHp: 0, shieldUntil: 0, fullCourseUsed: false, fullCourseUntil: 0, lastHurt: 0, reviveUsed: false, loadout, bleeds: [],
              blocking: false, plateHp: PLATE_HP, plateBroken: false, plateTimer: null, plateHealAt: 0, ammo, healReadyAt: 0 };
       players.set(me.id, me);
@@ -404,6 +464,12 @@ wss.on("connection", (ws) => {
       sendRoster();
       boardChanged();
       return;
+    }
+
+    if (msg.type === "buy") {
+      const result = buy(msg.name, msg.item, msg.target, msg.pay === "alliance");
+      if (result.ok) boardChanged();
+      return send(ws, result);
     }
 
     if (msg.type === "createAlliance") {

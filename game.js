@@ -10,7 +10,7 @@
   const CAT_COLOR = { meat: "#d6453d", plant: "#3a9b4a", carbs: "#d9a227" };
   const CLASSES = {
     meat:  { label: "The Butcherer", desc: "Melee attacks deal 30% more damage.",                 ammo: "burger" },
-    plant: { label: "The Guarden Gardian", desc: "Your health recovers 2× faster.",                     ammo: "broccoli" },
+    plant: { label: "The Guarden Gardian", desc: "Starts with 200 health instead of 100.", maxHp: 200,    ammo: "broccoli" },
     carbs: { label: "The Sugarmancer",desc: "Every third successful hit bounces to one nearby opponent for 50% damage.", ammo: "candy" },
   };
   // Weapons: the four cards (melee) + plate food. melee = target must be close (full or half body on screen).
@@ -100,6 +100,7 @@
   function connect() {
     if (ws && ws.readyState <= 1) return;
     ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    ws.onopen = () => { if ($("#shop").open) renderShop(); };
     ws.onmessage = (e) => { const m = JSON.parse(e.data); handle(m); listeners.slice().forEach((fn) => fn(m)); };
     ws.onclose = () => {
       const wasPlaying = myId != null;
@@ -132,9 +133,7 @@
       case "hit": onHitMe(m); break;
       case "hitConfirm": onHitConfirm(m); break;
       case "ko": onKO(m); break;
-      case "respawn":
-        if (S) { setMyHp(m.hp); $("#ko").hidden = true; feed("You're back in!"); }
-        break;
+      case "shopResult": onShopResult(m); break;
       case "error": if (S?.running) feed(m.message); break;
       case "blessing": onBlessing(m); break;
       case "healResult": onHealResult(m); break;
@@ -161,15 +160,6 @@
   }
 
   /* ---------------- collection (plates) ---------------- */
-  // PLAYTEST: every plate is unlocked for everyone, so each blessing can be tried. Set to false to
-  // go back to unlocking plates with all-time coins. (server.js has the matching switch.)
-  const UNLOCK_ALL_PLATES = true;
-  const plateUnlocked = (p, coins = myAllTimeCoins()) => UNLOCK_ALL_PLATES || coins >= p.cost;
-  let boardRows = [];
-  const myAllTimeCoins = () => {
-    const name = ($("#name").value.trim() || localStorage.getItem("foodfight.name") || "").toLowerCase();
-    return boardRows.find((r) => r.name.toLowerCase() === name)?.coins || 0;
-  };
   function choosePlate(id) {
     const plates = window.FF_PLATES || [];
     const p = plates.find((x) => x.id === id) || plates[0];
@@ -209,49 +199,42 @@
     $("#plate3d").setAttribute("aria-label", `Your plate, rotating` + (p.blessing ? `. Blessing: ${p.blessing.name}` : ""));
     dispatchEvent(new CustomEvent("ff:plate", { detail: p.id }));
   }
-  // previewId: a locked plate the player tapped, shown in the detail panel without equipping it
-  function renderCollection(previewId = null) {
-    const coins = myAllTimeCoins();
+  function renderCollection() {
     const plates = window.FF_PLATES || [];
     const current = localStorage.getItem("foodfight.plate") || "porcelain";
-    const shown = plates.find((p) => p.id === (previewId || current)) || plates[0];
-    const shownLocked = shown && !plateUnlocked(shown, coins);
-    $("#my-coins").textContent = `You have 🪙 ${coins.toLocaleString()}.`;
-    // the plate you're using (or previewing), with its blessing spelled out
+    const shown = plates.find((p) => p.id === current) || plates[0];
+    // the plate you're using, with its blessing spelled out
     $("#plate-detail").innerHTML = shown ? `
-      <span class="plate-thumb" style="--body:${shown.body};--rim:${shown.rim}"></span>
-      <div><small>${shownLocked ? `🔒 Locked · ${shown.cost.toLocaleString()} coins` : shown.id === current ? "Using" : "Unlocked"}</small><b>${escapeHtml(shown.name)}</b>
+      <span class="plate-thumb" data-plate-id="${shown.id}" style="--body:${shown.body};--rim:${shown.rim}"></span>
+      <div><small>Using</small><b>${escapeHtml(shown.name)}</b>
       ${shown.blessing ? `<p class="blessing-name">✦ Blessing: ${escapeHtml(shown.blessing.name)}</p>
         <p class="blessing-flavor">${escapeHtml(shown.blessing.flavor)}</p>
         <p class="blessing-effect">${escapeHtml(shown.blessing.effect)}</p>` : `<p class="blessing-flavor">No blessing yet.</p>`}</div>` : "";
-    $("#plate-grid").innerHTML = plates.map((p) => {
-      const locked = !plateUnlocked(p, coins);
-      return `<button type="button" class="plate-card${locked ? " locked" : ""}${p.id === current ? " current" : ""}${p.id === previewId ? " previewing" : ""}" data-id="${p.id}">
+    $("#plate-grid").innerHTML = plates.map((p) => `<button type="button" class="plate-card${p.id === current ? " current" : ""}" data-id="${p.id}">
         <span class="plate-thumb" style="--body:${p.body};--rim:${p.rim}"></span>
         <b>${escapeHtml(p.name)}</b>
         ${p.blessing ? `<em>✦ ${escapeHtml(p.blessing.name)}</em>` : ""}
-        <small>${locked ? `🔒 ${p.cost.toLocaleString()} coins` : p.id === current ? "Using" : p.cost ? "Unlocked" : "Free"}</small>
-      </button>`;
-    }).join("");
-    // unlocked: equip it. locked: just preview its blessing.
+        <small>${p.id === current ? "Using" : "Tap to use"}</small>
+      </button>`).join("");
     $$(".plate-card").forEach((b) => b.addEventListener("click", () => {
-      if (b.classList.contains("locked")) renderCollection(b.dataset.id);
-      else { choosePlate(b.dataset.id); renderCollection(); }
+      choosePlate(b.dataset.id); renderCollection();
       $("#plate-detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
     }));
   }
 
   /* ---------------- leaderboard ---------------- */
+  let boardRows = [];          // player rows from the server; empty until it answers
   let flashMeOnBoard = null;   // set after you're stuffed, so the next board update highlights your row
-  // Four all-time boards: Kills, Fewest deaths and Money rank the same player rows three ways;
+  // Four all-time boards: Last player standing, Kills and Fewest deaths rank the same player rows
+  // three ways (Last player standing = most kills in one life);
   // Alliance ranks alliances. Everyone who has ever joined is on them, and anyone can view them.
   const BOARD_SORTS = {
-    kills:  (a, b) => b.kills - a.kills || a.deaths - b.deaths || b.coins - a.coins,
-    deaths: (a, b) => a.deaths - b.deaths || b.kills - a.kills || b.coins - a.coins,
-    coins:  (a, b) => b.coins - a.coins || b.kills - a.kills || a.deaths - b.deaths,
+    best:   (a, b) => b.best - a.best || b.realKills - a.realKills || a.realDeaths - b.realDeaths,   // Shop kills don't count here
+    kills:  (a, b) => b.kills - a.kills || a.deaths - b.deaths,
+    deaths: (a, b) => a.deaths - b.deaths || b.kills - a.kills,
   };
-  let boardTab = localStorage.getItem("foodfight.boardTab") || "kills";
-  if (!BOARD_SORTS[boardTab] && boardTab !== "alliance") boardTab = "kills";
+  let boardTab = localStorage.getItem("foodfight.boardTab") || "best";
+  if (!BOARD_SORTS[boardTab] && boardTab !== "alliance") boardTab = "best";
   function setBoardTab(tab) {
     boardTab = tab;
     localStorage.setItem("foodfight.boardTab", tab);
@@ -267,7 +250,7 @@
   function renderBoard(rows) {
     boardRows = rows;
     const medal = ["🥇", "🥈", "🥉"];
-    const key = BOARD_SORTS[boardTab] ? boardTab : "kills";
+    const key = BOARD_SORTS[boardTab] ? boardTab : "best";
     const sorted = rows.slice().sort(BOARD_SORTS[key]);
     $$("#player-board th[data-col]").forEach((th) => th.classList.toggle("key", th.dataset.col === key));
     const cell = (col, v) => `<td class="n${col === key ? " key" : ""}">${v}</td>`;
@@ -276,12 +259,59 @@
       <tr class="${S && r.name.toLowerCase() === S.name.toLowerCase() ? "you" : ""}">
         <td>${medal[i] ? medal[i] + " " : ""}${i + 1}</td>
         <td>${escapeHtml(r.name)}</td>
-        ${cell("kills", r.kills)}${cell("deaths", r.deaths)}${cell("coins", r.coins.toLocaleString())}
+        ${cell("best", r.best)}${cell("kills", r.kills)}${cell("deaths", r.deaths)}
       </tr>`).join("");
     if (flashMeOnBoard && flashMeOnBoard()) flashMeOnBoard = null;
+    if ($("#shop").open) renderShop();
   }
 
-  // alliance board: members' combined coins, kills and deaths
+  /* ---------------- shop ---------------- */
+  // Spend coins (50 per kill) on leaderboard numbers. Bought kills and deaths only count on the Kills
+  // and Fewest deaths boards. The server checks everything; prices must match SHOP in server.js.
+  const SHOP = [
+    { id: "kill", icon: "⚔", name: "+1 kill", who: "For you", cost: 100 },
+    { id: "allianceKill", icon: "⚔", name: "+1 kill for your alliance", who: "Adds 1 extra kill to members in alliance", cost: 150, alliance: true },
+    { id: "death", icon: "💀", name: "+1 death", who: "For you", cost: 20 },
+    { id: "allianceDeath", icon: "💀", name: "+1 death for your alliance", who: "Adds 1 extra death to members in alliance", cost: 50, alliance: true },
+    { id: "removeDeath", icon: "🛡", name: "Take 1 death away", who: "From you", cost: 50 },
+    { id: "giveDeath", icon: "🎯", name: "Give 1 death", who: "To any player", cost: 50, target: true },
+  ];
+  let shopTarget = "";
+  const shopName = () => $("#name").value.trim().slice(0, 20);
+  function renderShop() {
+    const name = shopName();
+    const me = boardRows.find((r) => r.name.toLowerCase() === name.toLowerCase());
+    const coins = me?.coins || 0;
+    // alliance money: every member's coins added together
+    const pool = me?.alliance ? boardRows.filter((r) => r.alliance?.toLowerCase() === me.alliance.toLowerCase()).reduce((sum, r) => sum + r.coins, 0) : 0;
+    $("#shop-team").hidden = !me?.alliance;
+    $("#shop-team-name").textContent = me?.alliance ? `⚑ ${me.alliance} alliance money` : "";
+    $("#shop-team-coins").textContent = `🪙 ${pool.toLocaleString()}`;
+    $("#shop-who").textContent = me ? me.name : name || "No name yet";
+    $("#shop-coins").textContent = `🪙 ${coins.toLocaleString()}`;
+    $("#shop-hint").textContent = ws?.readyState !== 1 ? "Not connected to the game server, so the shop can't load your coins yet." : !name ? "Type your name in the lobby first." : !me ? "Play a round first to get on the leaderboard." : "";
+    const others = boardRows.filter((r) => r !== me).sort((a, b) => a.name.localeCompare(b.name));
+    if (!others.some((r) => r.name === shopTarget)) shopTarget = "";
+    $("#shop-list").innerHTML = SHOP.map((item) => {
+      const noTeam = item.alliance && !me?.alliance;
+      const no = !me || coins < item.cost || noTeam || (item.id === "removeDeath" && me.deaths <= 0) || (item.target && !shopTarget);
+      const who = noTeam ? `${item.who}. Play a round in an alliance first.` : item.who;
+      return `<li>
+        <span class="shop-icon">${item.icon}</span>
+        <div><b>${item.name}</b><small>${escapeHtml(who)}</small>${item.target ? `
+          <select id="shop-target" aria-label="Player who gets the death"><option value="">Choose a player</option>${others.map((r) =>
+            `<option value="${escapeHtml(r.name)}"${r.name === shopTarget ? " selected" : ""}>${escapeHtml(r.name)}</option>`).join("")}</select>` : ""}</div>
+        <button type="button" data-buy="${item.id}" aria-label="Buy ${item.name} for ${item.cost} coins"${no ? " disabled" : ""}>🪙 ${item.cost}</button>${item.alliance ? `
+        <button type="button" class="team-pay" data-buy="${item.id}" data-pay="alliance"${noTeam || pool < item.cost ? " disabled" : ""}>Use alliance money · 🪙 ${item.cost}</button>` : ""}
+      </li>`;
+    }).join("");
+  }
+  function onShopResult(m) {
+    $("#shop-msg").textContent = m.message;
+    sfx(m.ok ? "heal" : "empty");
+  }
+
+  // alliance board: members' combined kills and deaths
   let allianceRows = [];
   function renderAlliances(rows) {
     allianceRows = rows;
@@ -292,7 +322,6 @@
       <tr class="${mine && r.name.toLowerCase() === mine ? "you" : ""}">
         <td>${medal[i] ? medal[i] + " " : ""}${i + 1}</td>
         <td>⚑ ${escapeHtml(r.name)} <small>${r.members} ${r.members === 1 ? "member" : "members"}</small></td>
-        <td class="n">${r.coins.toLocaleString()}</td>
         <td class="n">${r.kills}</td>
         <td class="n">${r.deaths}</td>
       </tr>`).join("");
@@ -327,7 +356,7 @@
     $("#alliance-list").innerHTML = list.length ? list.map((r) => {
       const isMine = r.name.toLowerCase() === mine;
       return `<li class="${isMine ? "mine" : ""}"><span class="who"><b>⚑ ${escapeHtml(r.name)}</b>
-        <small>${r.members} ${r.members === 1 ? "member" : "members"} · 🪙 ${r.coins.toLocaleString()} · ${r.kills} ${r.kills === 1 ? "kill" : "kills"} · ${r.deaths} ${r.deaths === 1 ? "death" : "deaths"}</small></span>
+        <small>${r.members} ${r.members === 1 ? "member" : "members"} · ${r.kills} ${r.kills === 1 ? "kill" : "kills"} · ${r.deaths} ${r.deaths === 1 ? "death" : "deaths"}</small></span>
         ${isMine ? "<span>✓ Joined</span>" : `<button type="button" data-join="${escapeHtml(r.name)}">Join</button>`}</li>`;
     }).join("") : `<li class="none">${q ? "No alliance matches “" + escapeHtml(q) + "”" : "No alliances yet. Go back and create one!"}</li>`;
   }
@@ -384,6 +413,17 @@
 
     // corner buttons -> sheets
     $("#open-collection").addEventListener("click", () => { renderCollection(); $("#collection").showModal(); });
+    $("#open-shop").addEventListener("click", () => { connect(); $("#shop-msg").textContent = ""; renderShop(); $("#shop").showModal(); });
+    $("#shop-list").addEventListener("change", (e) => { if (e.target.id === "shop-target") { shopTarget = e.target.value; renderShop(); } });
+    $("#shop-list").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-buy]"); if (!b) return;
+      window.FF_SFX?.unlock();
+      if (ws?.readyState !== 1) { connect(); $("#shop-msg").textContent = "Connecting to the game server… try again in a second."; return; }
+      $$("#shop-list button").forEach((x) => (x.disabled = true));   // no double buys; the new board turns them back on
+      const reply = waitFor("shopResult");
+      sendMsg({ type: "buy", name: shopName(), item: b.dataset.buy, target: shopTarget, pay: b.dataset.pay });
+      Promise.race([reply, sleep(5000)]).then(renderShop);
+    });
     $("#open-howto").addEventListener("click", () => $("#howto").showModal());
     $$(".sheet").forEach((d) => {
       d.querySelector(".sheet-close").addEventListener("click", () => d.close());
@@ -650,7 +690,7 @@
 
   function startGame(name, cls) {
     flashMeOnBoard = null;
-    S = { name, cls, plate: localStorage.getItem("foodfight.plate") || "porcelain", hp: 100, coins: 0, kills: 0, ammo: {}, plateFood: {}, lastThrow: 0,
+    S = { name, cls, plate: localStorage.getItem("foodfight.plate") || "porcelain", hp: 100, kills: 0, ammo: {}, plateFood: {}, lastThrow: 0,
           running: true, faces: [], tracks: [], locked: null, loop: null, ko: false, scanId: 0 };
     $("#lobby").hidden = true;
     $("#game").hidden = false;
@@ -658,9 +698,9 @@
     $("#arena").innerHTML = ""; $("#faces").innerHTML = "";
     $("#feed").textContent = ""; $("#feed").classList.remove("on");
     $("#hud-name").textContent = `${name} · ${CLASSES[cls].label}`;
-    $("#coins").textContent = 0; $("#kills").textContent = 0;
-    S.maxHp = 100;
-    setMyHp(100);
+    $("#kills").textContent = 0;
+    S.maxHp = CLASSES[cls].maxHp || 100;
+    setMyHp(S.maxHp);
     updateAllianceHud();
     $("#hotbar").innerHTML = "";
     $("#heal").classList.remove("cooling"); $("#heal-label").textContent = "+25"; $("#heal-cd").style.height = "0%";
@@ -735,6 +775,8 @@
     if (!current()) return;
     $("#scan").hidden = true;
     stopCamera();
+    await pickRealPlate();                  // the plate they were given in real life
+    if (!current()) return;
     const card = await pickCard();          // the only melee weapon for this round
     if (!current()) return;
     S.loadout = [card, ...await chooseLoadout()];   // then plate food
@@ -751,7 +793,47 @@
     myId = res.id;
     startArena();
   }
-  /* ---------------- pick a card: right after the face scan ---------------- */
+
+  /* ---------------- which plate did you get: right after the face scan ---------------- */
+  // The player matches the real plate in their hands to one of these, by its food and name.
+  // That plate is their shield and blessing for the round.
+  function pickRealPlate() {
+    const plates = ownedPlates();
+    if (!plates.length) return Promise.resolve();   // plate3d.js didn't load: keep the saved plate
+    let pics = {};
+    try { pics = window.FF_PLATE_PICTURES?.() || {}; } catch {}
+    let picked = null;
+    $("#plate-choices").innerHTML = plates.map((p) => `
+      <button type="button" class="plate-choice" data-plate="${p.id}" aria-pressed="false">
+        ${pics[p.id] ? `<img src="${pics[p.id]}" alt="">` : `<span class="plate-thumb" style="--body:${p.body};--rim:${p.rim}"></span>`}
+        <b>${escapeHtml(p.name)}</b><small>${escapeHtml(p.foods || "")}</small>
+      </button>`).join("");
+    const render = () => {
+      $$("#plate-choices .plate-choice").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plate === picked?.id)));
+      $("#plate-go").disabled = !picked;
+      $("#plate-go").textContent = picked ? "This is my plate" : "Choose your plate";
+      $("#plate-desc").textContent = picked?.blessing ? `✦ ${picked.blessing.name}: ${picked.blessing.effect}` : "";
+    };
+    return new Promise((resolve) => {
+      $("#plate-choices").onclick = (e) => {
+        const b = e.target.closest("[data-plate]"); if (!b) return;
+        picked = plates.find((p) => p.id === b.dataset.plate);
+        render();
+      };
+      $("#plate-go").onclick = () => {
+        if (!picked) return;
+        choosePlate(picked.id);   // saves it and updates the lobby
+        S.plate = picked.id;
+        $("#plate-screen").hidden = true;
+        resolve();
+      };
+      render();
+      $("#plate-screen").hidden = false;
+      $("#plate-choices").scrollTop = 0;
+    });
+  }
+
+  /* ---------------- pick a card: after the plate ---------------- */
   // Four face-down cards, one per melee weapon, shuffled every time. The player taps one without
   // knowing what it is; it flips over and that weapon is their only melee weapon for the round.
   const CARD_WEAPONS = ["fork", "chopstick", "spoon", "knife"];
@@ -790,7 +872,7 @@
   }
 
   /* ---------------- loadout: food slots + locked plate slot (the melee card is already picked) ---------------- */
-  const ownedPlates = () => (window.FF_PLATES || []).filter((p) => plateUnlocked(p));
+  const ownedPlates = () => window.FF_PLATES || [];
   const FOOD_SLOTS = SLOTS - 1;   // in battle, slot 1 is the card
   function chooseLoadout() {
     // food slots start empty every round
@@ -837,7 +919,7 @@
       $("#loadout-slots").onclick = (e) => {
         if (e.target.closest("[data-plate-slot]")) {
           if (ownedPlates().length > 1) { picking = !picking; $("#plate-pick-msg").textContent = picking ? "Pick the plate to bring into this round." : ""; }
-          else $("#plate-pick-msg").textContent = "🔒 This is your only plate. Earn coins to unlock more in Collection.";
+          else $("#plate-pick-msg").textContent = "🔒 This is your only plate.";
           render(); return;
         }
         const b = e.target.closest("[data-slot]"); if (!b) return;
@@ -1050,6 +1132,7 @@
     clearInterval(S.loop);
     stopCamera();
     $("#scan").hidden = true;
+    $("#plate-screen").hidden = true;
     $("#card-screen").hidden = true;
     $("#loadout").hidden = true;
     $("#food-scan").hidden = true; plateScanId++;
@@ -1167,7 +1250,7 @@
   /* ---------------- throwing ---------------- */
   const arenaRect = () => $("#arena").getBoundingClientRect();
   function attack(weaponId = S?.weapon, tapX, tapY) {
-    if (!S?.running || myId == null || S.ko || !$("#scan").hidden || !$("#card-screen").hidden || !$("#loadout").hidden || !$("#food-scan").hidden || !WEAPONS[weaponId]) return;
+    if (!S?.running || myId == null || S.ko || !$("#scan").hidden || !$("#plate-screen").hidden || !$("#card-screen").hidden || !$("#loadout").hidden || !$("#food-scan").hidden || !WEAPONS[weaponId]) return;
     if (S.blocking) { feed("Lower your plate to attack"); return; }
     const now = performance.now();
     // Fast Food (The Wanderer's Offering): 10% shorter cooldown
@@ -1350,7 +1433,7 @@
   /* ---------------- heal: +25 health instantly, 10 second cooldown ---------------- */
   const HEAL_AMOUNT = 25, HEAL_COOLDOWN = 10000;
   function heal() {
-    if (!S?.running || myId == null || !$("#scan").hidden || !$("#card-screen").hidden || !$("#loadout").hidden) return;
+    if (!S?.running || myId == null || !$("#scan").hidden || !$("#plate-screen").hidden || !$("#card-screen").hidden || !$("#loadout").hidden) return;
     if (S.ko) { feed("You can't heal while stuffed"); return; }
     const left = (S.healReadyAt || 0) - performance.now();
     if (left > 0) { feed(`❤️‍🩹 Heal recharging… ${Math.ceil(left / 1000)}s`); return; }
@@ -1461,17 +1544,17 @@
       sfx("ko");
       $("#bubble").hidden = true;
       // out of the game: back to the lobby, where your row on the leaderboard is highlighted
-      $("#ko-text").textContent = `${m.by} stuffed you. Heading back to the lobby…`;
+      $("#ko-text").textContent = `${m.by} stuffed you. You got ${S.kills} ${S.kills === 1 ? "kill" : "kills"} this life.`;
       $("#ko").hidden = false;
       setTimeout(() => {
         if (!S?.running || !S.ko) return;
         leaveGame();
         showMeOnBoard();
-      }, 2500);
+      }, 3500);
     } else if (m.byId === myId) {
-      S.kills++; S.coins += m.reward;
-      $("#kills").textContent = S.kills; $("#coins").textContent = S.coins;
-      feed(`You stuffed ${m.victim}! +🪙${m.reward}` + (m.healed ? " · ❤️ Full health!" : ""));
+      S.kills++;
+      $("#kills").textContent = S.kills;
+      feed(`You stuffed ${m.victim}! +${m.coins} 🪙` + (m.healed ? " · ❤️ Full health!" : ""));
       sfx("kill");
     } else {
       feed(`${m.by} stuffed ${m.victim}`);
@@ -1499,7 +1582,6 @@
     if (hp > 0) S.ko = false;
     $("#hp-fill").style.width = Math.min(100, (hp / maxHp) * 100) + "%";
     $("#hp-text").textContent = maxHp > 100 ? `${Math.ceil(hp)} / ${maxHp}` : Math.ceil(hp);
-    $(".me").classList.toggle("regen", S.cls === "plant" && hp < maxHp && hp > 0);
     // Last Bite (The Unfinished Feast): below 25% your attacks hit 50% harder
     const biting = S.plate === "unfinished" && hp > 0 && hp < maxHp * 0.25;
     if (biting && !S.biting) feed("🔥 Last Bite! Your attacks hit 50% harder");
@@ -1515,7 +1597,7 @@
     $("#hud-name").textContent = `${S.name} · ${CLASSES[S.cls].label}`;
     $("#hud-alliance").hidden = !alliance;
     $("#hud-alliance").textContent = alliance
-      ? `⚑ ${alliance} · ${allies} all${allies === 1 ? "y" : "ies"}${S.maxHp > 100 ? " · ✦ +5%" : ""}`
+      ? `⚑ ${alliance} · ${allies} all${allies === 1 ? "y" : "ies"}${S.maxHp > (CLASSES[S.cls].maxHp || 100) ? " · ✦ +5%" : ""}`
       : "";
   }
   // One notification at a time at the top of the screen: a new message replaces the old one
@@ -1546,6 +1628,7 @@
   });
   $("#loadout-cancel").addEventListener("click", leaveGame);
   $("#card-cancel").addEventListener("click", leaveGame);
+  $("#plate-cancel").addEventListener("click", leaveGame);
   // hold to block
   $("#block").addEventListener("pointerdown", (e) => { e.preventDefault(); $("#block").setPointerCapture(e.pointerId); setBlocking(true); });
   ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => $("#block").addEventListener(ev, () => setBlocking(false)));
