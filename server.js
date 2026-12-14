@@ -182,15 +182,15 @@ let board = {};
 try { board = JSON.parse(fs.readFileSync(BOARD_FILE, "utf8")); } catch { board = {}; }
 let saveTimer = null;
 // best = most kills in one life (the Last player standing board). coins are spent in the Shop.
-// Kills and deaths bought in the Shop are stored apart (shopKills, shopDeaths): they only count on
-// the Kills and Fewest deaths boards, never on Last player standing or Alliance.
+// Kills and deaths bought in the Shop are stored apart (shopKills, shopDeaths): they count on
+// the Kills, Fewest deaths and Alliance boards, never on Last player standing.
 const KO_COINS = 50;
 function boardRow(name) {
   const key = name.toLowerCase();
   return (board[key] ||= { name, best: 0, kills: 0, deaths: 0, coins: 0 });
 }
 function boardList() {
-  return Object.values(board)
+  return Object.values(board).filter((r) => !r.lobby)   // picked an alliance but hasn't played yet
     .sort((a, b) => (b.best || 0) - (a.best || 0) || b.kills - a.kills || a.deaths - b.deaths)
     .map((r) => ({ name: r.name, alliance: r.alliance, best: r.best || 0, coins: r.coins || 0,
       kills: r.kills + (r.shopKills || 0), deaths: r.deaths + (r.shopDeaths || 0),
@@ -222,14 +222,14 @@ function splitCost(rows, cost) {
 function buy(name, itemId, targetName, useAllianceMoney) {
   const fail = (message) => ({ type: "shopResult", ok: false, message });
   const item = Object.hasOwn(SHOP, itemId) && SHOP[itemId];
-  const find = (n) => { const key = String(n || "").trim().toLowerCase(); return Object.hasOwn(board, key) ? board[key] : null; };
+  const find = (n) => { const key = String(n || "").trim().toLowerCase(); return Object.hasOwn(board, key) && !board[key].lobby ? board[key] : null; };
   const row = find(name);
   if (!item) return fail("That isn't in the shop.");
   if (!row) return fail("Play a round first to get on the leaderboard.");
   let rows = [row];
   if (item.who === "alliance") {
-    if (!row.alliance) return fail("Play a round in an alliance first.");
-    rows = Object.values(board).filter((r) => r.alliance?.toLowerCase() === row.alliance.toLowerCase());
+    if (!row.alliance) return fail("Join an alliance first.");
+    rows = Object.values(board).filter((r) => !r.lobby && r.alliance?.toLowerCase() === row.alliance.toLowerCase());
   }
   if (item.who === "player") {
     const target = find(targetName);
@@ -262,16 +262,24 @@ function registerAlliance(name) {
   fs.writeFile(ALLIANCE_FILE, JSON.stringify(registry, null, 2), () => {});
   return name;
 }
-// Each player row remembers the alliance they last played in; an alliance's score is the
-// combined kills and deaths of its members.
+// Put a player (and their all-time stats) in an alliance, or "" to take them out.
+function setRowAlliance(row, alliance) {
+  if (!alliance) { delete row.alliance; return; }
+  const existing = Object.values(board).find((r) => r.alliance?.toLowerCase() === alliance.toLowerCase());
+  row.alliance = existing ? existing.alliance : alliance;   // keep the first spelling
+}
+// Each player row remembers the alliance they last joined; an alliance's score is the
+// combined kills and deaths of its members, as shown on the leaderboard (Shop ones included).
 function allianceList() {
   const teams = {};
   for (const [key, r] of Object.entries(registry)) teams[key] = { name: r.name, members: 0, kills: 0, deaths: 0 };
   for (const r of Object.values(board)) {
     if (!r.alliance) continue;
     const t = (teams[r.alliance.toLowerCase()] ||= { name: r.alliance, members: 0, kills: 0, deaths: 0 });
-    t.members++; t.kills += r.kills; t.deaths += r.deaths;
+    t.members++; t.kills += r.kills + (r.shopKills || 0); t.deaths += r.deaths + (r.shopDeaths || 0);
   }
+  // in the lobby with an alliance picked but no name typed yet
+  for (const c of wss.clients) if (c.lobbyAlliance && teams[c.lobbyAlliance]) teams[c.lobbyAlliance].members++;
   return Object.values(teams).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
 }
 const boardMsg = () => ({ type: "board", board: boardList(), alliances: allianceList() });
@@ -455,10 +463,8 @@ wss.on("connection", (ws) => {
       recomputeMaxHp();
       const row = boardRow(name);
       // joining an alliance moves you (and your all-time stats) onto that alliance's board line
-      if (alliance) {
-        const existing = Object.values(board).find((r) => r.alliance?.toLowerCase() === alliance.toLowerCase());
-        row.alliance = existing ? existing.alliance : alliance;   // keep the first spelling
-      } else delete row.alliance;
+      setRowAlliance(row, alliance);
+      delete row.lobby; ws.lobbyAlliance = null;   // they've played now: show them on the player boards
       send(ws, { type: "welcome", id: me.id });
       send(ws, plateMsg(me));
       sendRoster();
@@ -470,6 +476,23 @@ wss.on("connection", (ws) => {
       const result = buy(msg.name, msg.item, msg.target, msg.pay === "alliance");
       if (result.ok) boardChanged();
       return send(ws, result);
+    }
+
+    // picked (or left) an alliance in the lobby: they count as a member right away
+    if (msg.type === "setAlliance" && !me) {
+      const name = String(msg.name || "").trim().slice(0, 20), alliance = cleanAlliance(msg.alliance);
+      const key = name.toLowerCase();
+      if (alliance && !registerAlliance(alliance)) return;
+      ws.lobbyAlliance = alliance && !name ? alliance.toLowerCase() : null;
+      if (name) {
+        // a new name gets a hidden row (lobby) until they play, so they aren't ranked with 0 deaths
+        if (alliance && !Object.hasOwn(board, key)) boardRow(name).lobby = true;
+        if (Object.hasOwn(board, key)) {
+          if (!alliance && board[key].lobby) delete board[key];
+          else setRowAlliance(board[key], alliance);
+        }
+      }
+      return boardChanged();
     }
 
     if (msg.type === "createAlliance") {
@@ -585,6 +608,7 @@ wss.on("connection", (ws) => {
 
   ws.on("close", () => {
     if (me) { clearTimeout(me.plateTimer); players.delete(me.id); recomputeMaxHp(); sendRoster(); }
+    if (ws.lobbyAlliance) { ws.lobbyAlliance = null; broadcast(boardMsg()); }
   });
 });
 

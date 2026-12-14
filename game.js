@@ -100,7 +100,7 @@
   function connect() {
     if (ws && ws.readyState <= 1) return;
     ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-    ws.onopen = () => { if ($("#shop").open) renderShop(); };
+    ws.onopen = () => { if (allianceChoice) sendAlliance(); if ($("#shop").open) renderShop(); };
     ws.onmessage = (e) => { const m = JSON.parse(e.data); handle(m); listeners.slice().forEach((fn) => fn(m)); };
     ws.onclose = () => {
       const wasPlaying = myId != null;
@@ -266,8 +266,8 @@
   }
 
   /* ---------------- shop ---------------- */
-  // Spend coins (50 per kill) on leaderboard numbers. Bought kills and deaths only count on the Kills
-  // and Fewest deaths boards. The server checks everything; prices must match SHOP in server.js.
+  // Spend coins (50 per kill) on leaderboard numbers. Bought kills and deaths count on the Kills,
+  // Fewest deaths and Alliance boards, not on Last player standing. The server checks everything; prices must match SHOP in server.js.
   const SHOP = [
     { id: "kill", icon: "⚔", name: "+1 kill", who: "For you", cost: 100 },
     { id: "allianceKill", icon: "⚔", name: "+1 kill for your alliance", who: "Adds 1 extra kill to members in alliance", cost: 150, alliance: true },
@@ -295,7 +295,7 @@
     $("#shop-list").innerHTML = SHOP.map((item) => {
       const noTeam = item.alliance && !me?.alliance;
       const no = !me || coins < item.cost || noTeam || (item.id === "removeDeath" && me.deaths <= 0) || (item.target && !shopTarget);
-      const who = noTeam ? `${item.who}. Play a round in an alliance first.` : item.who;
+      const who = noTeam ? `${item.who}. Join an alliance first.` : item.who;
       return `<li>
         <span class="shop-icon">${item.icon}</span>
         <div><b>${item.name}</b><small>${escapeHtml(who)}</small>${item.target ? `
@@ -336,7 +336,10 @@
     allianceChoice = (name || "").trim().replace(/\s+/g, " ").slice(0, 20);
     updateAllianceButton();
     renderAlliances(allianceRows);
+    sendAlliance();
   }
+  // tell the server, so you count as a member before you've played
+  const sendAlliance = () => sendMsg({ type: "setAlliance", name: $("#name").value.trim().slice(0, 20), alliance: allianceChoice });
   function updateAllianceButton() {
     const a = myAllianceChoice();
     $("#open-alliance").classList.toggle("joined", !!a);
@@ -369,6 +372,7 @@
     $("#name").value = localStorage.getItem("foodfight.name") || "";
     localStorage.removeItem("foodfight.alliance");   // old saved choice: everyone now starts solo
     updateAllianceButton();
+    $("#name").addEventListener("change", () => { if (allianceChoice) sendAlliance(); });
     $("#open-alliance").addEventListener("click", () => { allianceView("home"); $("#alliance-sheet").showModal(); });
     $("#alliance-status").addEventListener("click", (e) => { if (e.target.id === "go-solo") setAlliance(""); });
     $("#alliance-go-join").addEventListener("click", () => allianceView("join"));

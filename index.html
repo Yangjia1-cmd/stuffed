@@ -179,7 +179,7 @@
       <h2>Shop</h2>
       <button class="sheet-close" type="button" aria-label="Close">✕</button>
     </div>
-    <p class="sheet-sub">Every kill earns 50 coins. What you buy only changes the Kills and Fewest deaths leaderboards.</p>
+    <p class="sheet-sub">Every kill earns 50 coins. What you buy counts on every leaderboard except Last player standing.</p>
     <div class="shop-wallet"><b id="shop-who"></b><b id="shop-coins"></b></div>
     <div id="shop-team" class="shop-wallet" hidden><b id="shop-team-name"></b><b id="shop-team-coins"></b></div>
     <p id="shop-hint" class="hint shop-hint"></p>
@@ -206,8 +206,8 @@
       <li><b>Healing</b><span>Health refills 3 seconds after your last hit. Tap <em class="kw">❤️‍🩹 Heal</em> (or press H) for +25 health, then wait 10 seconds.</span></li>
       <li><b>Stuff them</b><span>Knock a player to 0 health to <em class="kw">stuff</em> them: you get <em class="kw">full health</em> and they go back to the lobby.</span></li>
       <li><b>If you get stuffed</b><span>You can rejoin as many times as you want. Each life starts at <em class="kw">0 kills</em>.</span></li>
-      <li><b>Shop</b><span>Every kill earns <em class="kw">50 coins</em>. Spend them in the <em class="kw">🪙 Shop</em>:<br><em class="kw">+1 kill</em>: 100 for you, 150 for everyone in your alliance.<br><em class="kw">+1 death</em>: 20 for you, 50 for everyone in your alliance.<br><em class="kw">Take 1 death away</em> from you: 50.<br><em class="kw">Give 1 death</em> to any player: 50.<br>For alliance items, any member can pay with their own coins or <em class="kw">use alliance money</em>: everyone's coins added together. The price is split between members.<br>This only changes the Kills and Fewest deaths leaderboards.</span></li>
-      <li><b>How to win</b><span>The player in <em class="kw">first place</em> on each leaderboard wins:<br><em class="kw">🏆 Last player standing</em>: most kills in one life. Only your best life counts.<br><em class="kw">⚔ Kills</em>: most kills in total.<br><em class="kw">🛡 Fewest deaths</em>: stuffed the fewest times.<br><em class="kw">⚑ Alliance</em>: most kills as a team.</span></li>
+      <li><b>Shop</b><span>Every kill earns <em class="kw">50 coins</em>. Spend them in the <em class="kw">🪙 Shop</em>:<br><em class="kw">+1 kill</em>: 100 for you, 150 for everyone in your alliance.<br><em class="kw">+1 death</em>: 20 for you, 50 for everyone in your alliance.<br><em class="kw">Take 1 death away</em> from you: 50.<br><em class="kw">Give 1 death</em> to any player: 50.<br>For alliance items, any member can pay with their own coins or <em class="kw">use alliance money</em>: everyone's coins added together. The price is split between members.<br>What you buy counts on every leaderboard except Last player standing.</span></li>
+      <li><b>How to win</b><span>The player in <em class="kw">first place</em> on each leaderboard wins:<br><em class="kw">🏆 Last player standing</em>: most kills in one life. Only your best life counts.<br><em class="kw">⚔ Kills</em>: most kills in total.<br><em class="kw">🛡 Fewest deaths</em>: stuffed the fewest times.<br><em class="kw">⚑ Alliance</em>: most kills as a team. Every member's kills and deaths are added together.</span></li>
     </ol>
     <div class="share">
       <div id="qr" class="qr" aria-label="QR code to open this page"></div>
@@ -354,7 +354,7 @@
 <!-- face + body tracking run in Web Workers: face-worker.js (ONNX Runtime Web + InsightFace), body-worker.js (MediaPipe) -->
 <script src="config.js"></script>
 <script src="sfx.js?v=1" defer></script>
-<script src="game.js?v=67" defer></script>
+<script src="game.js?v=69" defer></script>
 <script src="sausage.js?v=2" defer></script>
 </body>
 </html>
