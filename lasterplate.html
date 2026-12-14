@@ -787,8 +787,14 @@ const DESIGN_CANE_RIM = {
   ],
   build(o) {
     const R = o.diameter / 2, rIn = R - o.rim;
-    const m = qrMatrix(o.url, o.level), n = m.n, s = o.qrSize, q = s / n;
-    const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn, halfBox = s / 2 + o.quiet * q;
+    const m = qrMatrix(o.url, o.level), n = m.n;
+    const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn;
+    // the code shrinks to fit when the rim gets narrower: find the biggest box (code + clear border)
+    // that still fits between the rim's edges, and never go above the chosen QR size
+    let lo = 0, hi = edgeOut;
+    for (let k = 0; k < 40; k++) { const h = (lo + hi) / 2; if (edgeIn + 2 * h <= Math.sqrt(Math.max(0, edgeOut ** 2 - h ** 2))) lo = h; else hi = h; }
+    const sFit = (2 * lo) / (1 + 2 * o.quiet / n), s = Math.max(1, Math.min(o.qrSize, sFit)), shrunk = s < o.qrSize - 0.05;
+    const q = s / n, halfBox = s / 2 + o.quiet * q;
     const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
     const cDist = cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
     const ang = o.realAt * Math.PI / 180, ox = cDist * Math.cos(ang), oy = cDist * Math.sin(ang);
@@ -818,6 +824,7 @@ const DESIGN_CANE_RIM = {
       status: [
         read == null ? "Scan check unavailable (offline)" : ok ? "✓ The woven QR code scans in place" : "✗ The woven QR code doesn't scan: press Shuffle, or try a bigger code or a wider clear border",
         "✓ Only one QR code on the plate (the texture has no corner squares)",
+        shrunk ? `QR code shrunk to ${s.toFixed(1)} mm to fit the rim (widen the rim to make it bigger)` : "",
         fits ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
       ].filter(Boolean),
       warn: !fits || (read != null && !ok),
@@ -840,6 +847,8 @@ const DESIGN_CANE_PLATE = {
       { key: "quiet", label: "Clear border around it", type: "range", min: 0, max: 6, step: 1, unit: "squares", value: 3 },
       { key: "url", label: "QR link", type: "text", value: "https://food-fight-production.up.railway.app/" },
       { key: "level", label: "Error correction", type: "select", value: "H", options: [["L", "L (smallest code)"], ["M", "M"], ["Q", "Q"], ["H", "H (survives most damage)"]] },
+      { key: "qrFill", label: "Fill the QR code in solid colour (its own layer)", type: "check", value: true },
+      { key: "qrColor", label: "QR code colour", type: "color", value: "#1f4fa8" },
     ] },
     { group: "Weave", items: [
       { key: "lattice", label: "Cane lattice round the code", type: "check", value: true },
@@ -862,6 +871,12 @@ const DESIGN_CANE_PLATE = {
     const ok = read === o.url;
     const layers = caneLayers(w, o);
     // border ring (the original: 8 units wide, just inside the edge)
+    // the QR code filled in: every dark square solid, in its own colour and its own layer
+    if (o.qrFill) {
+      let qd = "";
+      for (let r = 0; r < n; r++) { let st = null; for (let c = 0; c <= n; c++) { const dark = c < n && m.dark[r][c]; if (dark && st === null) st = c; if (!dark && st !== null) { qd += rectD(x0 + st * q, y0 + r * q, (c - st) * q, q + 0.02); st = null; } } }
+      layers.push({ id: "qr-code-fill", group: "qr-code", fill: o.qrColor, d: qd, keep: true });
+    }
     if (o.border) layers.push({ id: "border-ring", fill: o.borderColor, rule: "evenodd", d: circle(0, 0, R - 0.5 * k) + circle(0, 0, R - 8.5 * k), keep: true });
     // the original's hand-made finish (scaled from its 1000-unit plate to mm)
     const filter = o.handmade ? `<filter id="handmade" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
@@ -1290,7 +1305,7 @@ function mergeCells(cells, PX, PY, P) {
 }
 
 const DESIGN_PIXEL_FOOD = {
-  id: 7, variants: PIXEL_FOOD_PLATES, name: "Retro pixel food", desc: "Pixel-art food round the rim like retro game sprites: only the outline of each food and of the parts inside it, traced along the pixel grid. A red stepped path and a pixel grid sit behind. The QR code is drawn in the same red.",
+  id: 7, variants: PIXEL_FOOD_PLATES, name: "Retro pixel food", desc: "Pixel-art food round the rim like retro game sprites: only the outline of each food and of the parts inside it, traced along the pixel grid. A stepped path winds behind them, drawn as an outline on the same layer as the food. The QR code is filled in its own colour, on its own layer.",
   controls: [
     { group: "Plate", items: [
       { key: "diameter", label: "Plate diameter", type: "range", min: 120, max: 360, step: 1, unit: "mm", value: 260 },
@@ -1312,18 +1327,15 @@ const DESIGN_PIXEL_FOOD = {
       { key: "foods", label: "Foods", type: "select", value: "plate", options: [["plate", "This plate's own foods"], ["all", "All foods"], ["japanese", "Ramen, onigiri, sushi, steak"], ["game", "Game foods: cookie, apple, pizza, drumstick"]] },
       { key: "spacing", label: "Space between foods", type: "range", min: 0, max: 12, step: 1, unit: "pixels", value: 5 },
       { key: "wander", label: "Foods move in and out", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 60 },
-      { key: "path", label: "Red stepped path behind the food", type: "check", value: true },
+      { key: "path", label: "Stepped path behind the food (outline, on the food layer)", type: "check", value: true },
       { key: "pathWidth", label: "Path width", type: "range", min: 1, max: 4, step: 1, unit: "pixels", value: 2 },
-      { key: "grid", label: "Pixel grid in the background", type: "select", value: "dots", options: [["none", "None"], ["dots", "Dots (quick to engrave)"], ["lines", "Lines (like the picture, slow to engrave)"]] },
-      { key: "gridEvery", label: "Grid size", type: "range", min: 2, max: 6, step: 1, unit: "pixels", value: 3 },
       { key: "seed", label: "Shuffle", type: "range", min: 1, max: 999, step: 1, unit: "", value: 3 },
     ] },
     { group: "Look", items: [
       { key: "red", label: "Food outline colour (its own layer)", type: "color", value: "#d24a2b" },
-      { key: "markColor", label: "QR code + path colour (its own layer, filled)", type: "color", value: "#1f4fa8" },
+      { key: "markColor", label: "QR code colour (its own layer, filled)", type: "color", value: "#1f4fa8" },
       { key: "fillOn", label: "Engrave the food's pale fill too (a second, light layer)", type: "check", value: false },
       { key: "fill", label: "Food fill", type: "color", value: "#ffffff" },
-      { key: "gridColor", label: "Grid colour", type: "color", value: "#8ccbec" },
       { key: "plateColor", label: "Plate colour", type: "color", value: "#dceffa" },
       { key: "cutLines", label: "Show cut lines (outer + inner circle)", type: "check", value: true },
     ] },
@@ -1334,7 +1346,10 @@ const DESIGN_PIXEL_FOOD = {
     const m = qrMatrix(o.url, o.level), n = m.n, s = o.qrSize, q = s / n;
     const edgeOut = R - o.marginOut, edgeIn = rIn + o.marginIn, halfBox = s / 2 + o.quiet * q;
     const cMin = edgeIn + halfBox, cMax = Math.sqrt(Math.max(0, edgeOut ** 2 - halfBox ** 2)) - halfBox;
-    const cDist = cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
+    // design 8: the code sits just inside the rim's inner edge (on the plate's centre), not on the rim
+    const qrIn = edgeIn - (o.qrGap ?? 3);
+    const cDist = o.qrInside ? Math.max(0, Math.sqrt(Math.max(0, qrIn ** 2 - halfBox ** 2)) - halfBox)
+      : cMin <= cMax ? (cMin + cMax) / 2 : (R + rIn) / 2;
     const ang = o.realAt * Math.PI / 180, ox = cDist * Math.cos(ang), oy = cDist * Math.sin(ang);
     const x0 = ox - s / 2, y0 = oy - s / 2;
     // the shared pixel grid starts at the code's top-left corner
@@ -1373,7 +1388,7 @@ const DESIGN_PIXEL_FOOD = {
       }
     };
     let placed = 0, food = nextFood();
-    for (let t = 0; t < 1; t += 0.6 / (2 * Math.PI * mid)) {     // walk round the rim in small steps
+    for (let t = 0; t < (o.qrOnly ? 0 : 1); t += 0.6 / (2 * Math.PI * mid)) {   // 8.11: no food     // walk round the rim in small steps
       const a = ang + t * 2 * Math.PI, sp = sprites[food];
       const offsets = [0, 0.18, -0.18, 0.3, -0.3].map((k) => k * band * (o.wander / 100) * 1.8);
       const start = rand() < 0.5 ? 0 : 1;
@@ -1386,7 +1401,7 @@ const DESIGN_PIXEL_FOOD = {
 
     // ---- the red stepped path, winding round the rim behind the food ----
     const red = new Set(), fill = new Set();
-    if (o.path) {
+    if (o.path && !o.qrOnly) {
       const waves = 3 + Math.floor(rand() * 3), phase = rand() * 6.28, amp = band * 0.32;
       let prev = null;
       const nearFood = (i, j) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (cell.has((i + di) + "," + (j + dj))) return true; return false; };
@@ -1408,7 +1423,7 @@ const DESIGN_PIXEL_FOOD = {
 
     // ---- background pixel grid (only on empty background, never near the code) ----
     let gridD = "", gridInk = 0;
-    if (o.grid !== "none") {
+    if (o.grid && o.grid !== "none") {
       const G = o.gridEvery, lw = Math.max(0.12, P * 0.12);
       const empty = (i, j) => !cell.has(i + "," + j) && !red.has(i + "," + j) && onRim(i, j) && !inCode(i, j, P);
       const i0 = Math.floor((-R - x0) / P) - 1, i1 = Math.ceil((R - x0) / P) + 1, j0 = Math.floor((-R - y0) / P) - 1, j1 = Math.ceil((R - y0) / P) + 1;
@@ -1440,6 +1455,9 @@ const DESIGN_PIXEL_FOOD = {
         if (!dark && st !== null) { qd += rectD(x0 + st * q, y0 + r * q, (c - st) * q, q); qInk += 2 * (c - st + 1) * q; st = null; }
       }
     }
+    // the path as a vector outline only (same colour + layer as the food, never the QR's layer)
+    const pathOutl = traceOutlines(new Map([...red].map((k) => [k, "path"])), PX, PY, P);
+    if (o.noQr) { qd = ""; qInk = 0; }   // 8.1-8.10: no QR code at all
     const redM = mergeCells(red, PX, PY, P), fillM = mergeCells(fill, PX, PY, P);
     const layers = [
       // group = the layer it lands in, in the download: the food never shares a layer with the
@@ -1447,14 +1465,14 @@ const DESIGN_PIXEL_FOOD = {
       { id: "food-fill", group: "food-fill", fill: o.fill, d: fillM.d },
       { id: "background-grid", group: "grid", fill: o.gridColor, d: gridD },
       { id: "food-outlines", group: "food", stroke: o.red, sw: o.lineWidth, cap: "square", d: outl.d + lineD },
-      { id: "path", group: "qr-code-and-path", fill: o.markColor, d: redM.d },
-      { id: "qr-code", group: "qr-code-and-path", fill: o.markColor, d: qd },
+      { id: "path-outline", group: "food", stroke: o.red, sw: o.lineWidth, cap: "square", d: pathOutl.d },
+      { id: "qr-code", group: "qr-code", fill: o.markColor, d: qd },
     ];
     if (!o.fillOn) layers[0].previewOnly = true;
 
     // does the code read in place, with the pixels round it?
     let read = null;
-    if (window.jsQR) {
+    if (window.jsQR && !o.noQr) {
       const pad = 4 * q, px = Math.max(4, 300 / s), size = Math.round((s + 2 * pad) * px);
       scanCanvas.width = scanCanvas.height = size;
       const x = scanCanvas.getContext("2d", { willReadFrequently: true });
@@ -1468,22 +1486,37 @@ const DESIGN_PIXEL_FOOD = {
       read = jsQR(x.getImageData(0, 0, size, size).data, size, size)?.data || "";
     }
     const good = read === o.url;
-    const fitsCode = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => { const dd = Math.hypot(ox + u * halfBox, oy + v * halfBox); return dd <= edgeOut + 0.01 && dd >= edgeIn - 0.01; });
-    const ink = redM.outline + outl.len + lineLen + qInk + gridInk + (o.fillOn ? fillM.outline : 0);
+    const fitsCode = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => { const dd = Math.hypot(ox + u * halfBox, oy + v * halfBox); return o.qrInside ? dd <= edgeIn + 0.01 : dd <= edgeOut + 0.01 && dd >= edgeIn - 0.01; });
+    const ink = pathOutl.len + outl.len + lineLen + qInk + gridInk + (o.fillOn ? fillM.outline : 0);
     const minutes = Math.round(ENGRAVE_REF.minutes * ink / ENGRAVE_REF.ink);
     return {
-      R, rIn, clipOuter: Math.max(edgeOut, edgeIn + 0.5), clipInner: Math.min(edgeIn, edgeOut - 0.5),
-      layers, realBox: { x: ox, y: oy, s },
+      R, rIn, clipOuter: Math.max(edgeOut, edgeIn + 0.5), clipInner: o.qrInside ? 0 : Math.min(edgeIn, edgeOut - 0.5),
+      layers, realBox: { x: ox, y: oy, s }, noClip: true,   // everything already sits inside the rim
       stats: `1 QR code (${n}×${n}, ${q.toFixed(2)} mm per square) · ${placed} foods · ${(ink / 1000).toFixed(1)} m of outline · engraving ≈ ${minutes} min (scaled from the 3 h vine version)`,
       status: [
-        read == null ? "Scan check unavailable (offline)" : good ? "✓ The QR code scans in place" : "✗ The QR code doesn't scan with this layout: widen the clear border or press Shuffle",
-        "✓ Only one QR code on the plate",
-        fitsCode ? "" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
+        o.noQr ? "No QR code on this plate (the code alone is 8.11)" : read == null ? "Scan check unavailable (offline)" : good ? "✓ The QR code scans in place" : "✗ The QR code doesn't scan with this layout: widen the clear border or press Shuffle",
+        o.noQr ? "" : "✓ Only one QR code on the plate",
+        fitsCode || o.noQr ? "" : o.qrInside ? "⚠ The code doesn't fit inside the rim: make it smaller" : "⚠ The code is cut off by the rim: make it smaller or the rim wider",
         minutes > 60 ? `⚠ About ${minutes} min to engrave: use dots or no grid, a bigger food pixel, or turn off the fill layer` : "",
       ].filter(Boolean),
-      warn: !fitsCode || (read != null && !good) || minutes > 60,
+      warn: (!o.noQr && (!fitsCode || (read != null && !good))) || minutes > 60,
     };
   },
+};
+
+// design 8: design 7 (same plates 8.1-8.10, same food + path) but the QR code sits off the rim,
+// just inside its inner edge, always in the same spot
+const DESIGN_PIXEL_FOOD_CENTRE = {
+  ...DESIGN_PIXEL_FOOD,
+  id: 8, name: "Retro pixel food, QR separate",
+  variants: [...PIXEL_FOOD_PLATES, { sub: 11, name: "QR code only", opts: { qrOnly: true, cutLines: false } }],
+  desc: "8.1-8.10: the plates of design 7 (pixel food outlines and stepped path round the rim) with no QR code. 8.11: just the QR code, in a fixed spot inside the rim's inner edge, with no food and no rim outline.",
+  controls: DESIGN_PIXEL_FOOD.controls.map((g) => g.group !== "QR code" ? g : { ...g, items: [
+    { key: "realAt", label: "Side of the plate (90° = bottom, 270° = top)", type: "range", min: 0, max: 359, step: 1, unit: "°", value: 90 },
+    { key: "qrGap", label: "Gap between the code and the rim", type: "range", min: 0, max: 15, step: 0.5, unit: "mm", value: 3 },
+    ...g.items.filter((c) => c.key !== "realAt"),
+  ] }),
+  build(o) { return DESIGN_PIXEL_FOOD.build({ ...o, qrInside: true, noQr: !o.qrOnly }); },
 };
 
 const DESIGNS = [
@@ -1552,6 +1585,7 @@ const DESIGNS = [
   DESIGN_PIXEL,
   DESIGN_PIXEL_BIG,
   DESIGN_PIXEL_FOOD,
+  DESIGN_PIXEL_FOOD_CENTRE,
 ];
 
 /* ---------------- drawing ---------------- */
@@ -1582,19 +1616,19 @@ function svgMarkup(o, forExport) {
   const groups = new Map();
   for (const l of (layers || []).filter((l) => l.d)) { const k = l.group || "engrave"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
   const engrave = g.layers
-    ? [...groups].map(([k, ls]) => `<g id="${k}" clip-path="url(#rim-clip)"${!forExport && g.filter ? ' filter="url(#handmade)"' : ""}>\n${ls.map(layerSvg).join("\n")}\n</g>`).join("\n")
+    ? [...groups].map(([k, ls]) => `<g id="${k}"${forExport ? ` inkscape:groupmode="layer" inkscape:label="${k}"` : ""}${forExport && g.noClip ? "" : ' clip-path="url(#rim-clip)"'}${!forExport && g.filter ? ' filter="url(#handmade)"' : ""}>\n${ls.map(layerSvg).join("\n")}\n</g>`).join("\n")
     : `<g id="engrave" fill="${forExport ? "#000000" : o.ink}" clip-path="url(#rim-clip)">\n${tilesSvg}\n</g>`;
-  const cut = o.cutLines ? `<g id="cut-lines" fill="none" stroke="#ff0000" stroke-width="${forExport ? 0.1 : 0.4}"><circle r="${f2(R)}"/>${g.rIn > 0 ? `<circle r="${f2(g.rIn)}"/>` : ""}</g>` : "";
+  const cut = o.cutLines ? `<g id="cut-lines"${forExport ? ' inkscape:groupmode="layer" inkscape:label="cut-lines"' : ""} fill="none" stroke="#ff0000" stroke-width="${forExport ? 0.1 : 0.4}"><circle r="${f2(R)}"/>${g.rIn > 0 ? `<circle r="${f2(g.rIn)}"/>` : ""}</g>` : "";
   const rb = g.realBox, mark = !forExport && o.markReal
     ? `<rect x="${f2(rb.x - rb.s / 2)}" y="${f2(rb.y - rb.s / 2)}" width="${f2(rb.s)}" height="${f2(rb.s)}" fill="none" stroke="#2a5cc4" stroke-width="0.8" stroke-dasharray="2 1.2"/>` : "";
   return {
     stats: g.stats || `${g.tiles.length} copies (1 working) · ${g.modules}×${g.modules} modules · ${(o.tile / g.modules).toFixed(2)} mm per module`,
     status: g.status, warn: g.warn,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${f2(size)}mm" height="${f2(size)}mm" viewBox="${f2(-size / 2)} ${f2(-size / 2)} ${f2(size)} ${f2(size)}">
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${f2(size)}mm" height="${f2(size)}mm" viewBox="${f2(-size / 2)} ${f2(-size / 2)} ${f2(size)} ${f2(size)}">
 <title>Plate design ${designLabel()}: ${design.name}${variant ? ` · ${variant.name}` : ""} (${o.diameter} mm plate${o.rim ? `, ${o.rim} mm rim` : ""})</title>
 <defs>
 ${!forExport && g.filter ? g.filter : ""}
-<clipPath id="rim-clip"><path d="${ring}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>
+${forExport && g.noClip ? "" : `<clipPath id="rim-clip"><path d="${ring}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`}
 ${forExport || g.layers ? "" : g.paths.map((d, i) => `<path id="qr-${i}" d="${d}"/>`).join("\n")}
 </defs>
 ${forExport ? "" : `<circle r="${f2(R)}" fill="${o.plateColor}" stroke="#c3c7cd" stroke-width="0.4"/>`}

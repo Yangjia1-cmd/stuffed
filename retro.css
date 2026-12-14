@@ -19,6 +19,7 @@
   --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --narrow: "Archivo Narrow", "Archivo", Arial, sans-serif;
+  --pixel: "Pixelify Sans", "Courier New", monospace;   /* pixel lettering for the big titles */
 }
 html, body { background: var(--bg); color: var(--ink); font-family: var(--body); font-feature-settings: "tnum"; }
 ::selection { background: var(--ink); color: var(--bg); }
@@ -35,14 +36,45 @@ html, body { background: var(--bg); color: var(--ink); font-family: var(--body);
 .brand sup { font-size: .55rem; font-weight: 700; align-self: flex-start; margin-top: 2px; }
 #motion-toggle { border-radius: 0; background: transparent; border: 1px solid var(--line); color: var(--ink); top: 2px; }
 
-/* the 3D plate sits in a framed cell, like one square of the chart */
-.plate3d { margin: 14px 0 0; height: min(38vh, 300px); border: 1px solid var(--line); background: var(--panel); }
-.plate3d canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
-.plate3d::after { display: none; }
-.plate-label {
-  margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-top: 0; background: var(--panel);
-  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
-  font-family: var(--display); font-weight: 900; font-size: 1.05rem; letter-spacing: -.01em; text-transform: none; color: var(--ink); text-align: left;
+/* the 3D plate sits inside a plain white dinner plate; the rim is drawn only with shading:
+   a sunken well, a soft groove where the rim rises, light from the top left, and a darker outer edge */
+.plate3d {
+  --plate-d: min(60vh, 460px);
+  margin: 14px auto 0; width: var(--plate-d); max-width: 100%; height: auto; aspect-ratio: 1;
+  border-radius: 50%; isolation: isolate;
+  background:
+    radial-gradient(closest-side,
+      #ffffff 0 50%,                          /* well floor */
+      #f3f4f6 55%, #e2e5e9 59%,               /* groove at the foot of the rim, in shadow */
+      #f4f5f7 62%, #ffffff 66%,               /* rim rising out of the well */
+      #fbfbfc 84%,                            /* rim surface */
+      #eef0f2 93%, #dde0e5 98%, #cfd3d9 100%);/* rim curling down at the outer edge */
+  box-shadow: 3px 10px 18px #00000033, 1px 3px 4px #0000001f, inset 0 0 0 1px #0000000f;
+}
+/* light from the top left across the rim: brighter there, a little darker bottom right */
+.plate3d::before {
+  display: block; content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
+  background: linear-gradient(135deg, #ffffffb3 0%, #ffffff00 42%, #ffffff00 58%, #00000017 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 0 60%, #000 66% 100%);
+          mask: radial-gradient(closest-side, transparent 0 60%, #000 66% 100%);
+}
+/* the rim casts a soft shadow into the well on the top-left side */
+.plate3d::after {
+  display: block; content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
+  left: auto; bottom: auto; width: 100%; height: 100%; transform: none; filter: none;
+  background: linear-gradient(135deg, #00000014 0%, #00000000 50%, #ffffff00 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 0 44%, #000 52% 58%, transparent 62%);
+          mask: radial-gradient(closest-side, transparent 0 44%, #000 52% 58%, transparent 62%);
+}
+/* the 3D plate is drawn smaller, centred in the well */
+.plate3d canvas { position: absolute; inset: 21%; width: 58%; height: 58%; image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 50%; }
+/* the plate name now lives on the rim, so the label box under the plate is hidden (kept for screen readers) */
+.plate-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* blessing curved along the top of the rim, plate name along the bottom */
+.rim-text { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+.rim-text text {
+  fill: #24409a; font-family: var(--display); font-weight: 900; font-size: 5.2px;
+  letter-spacing: .06em; text-transform: uppercase; dominant-baseline: central;
 }
 .plate-blessing { margin: 0; font-family: var(--narrow); font-weight: 700; font-size: .78rem; color: var(--ink); letter-spacing: .02em; }
 .plate-blessing::before { content: "[ "; }
@@ -53,11 +85,39 @@ html, body { background: var(--bg); color: var(--ink); font-family: var(--body);
   display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line);
   font-family: var(--display); font-weight: 900; font-size: 1.55rem; letter-spacing: -.02em;
 }
-.section-title small { margin-left: auto; font-family: var(--narrow); font-weight: 700; font-size: .75rem; color: var(--ink); letter-spacing: .02em; }
+.section-title small { margin-left: auto; text-transform: none; font-family: var(--narrow); font-weight: 700; font-size: .75rem; color: var(--ink); letter-spacing: .02em; }
 
 /* ---------- panels = cells ---------- */
 .panel { border-radius: 0; border: 1px solid var(--line); background: var(--panel); }
 .join-panel { gap: 12px; }
+/* the "Play" heading sits inside the kiwi, centred under its cap, above the name input */
+.join-panel > .section-title { justify-content: center; margin: 0; }
+
+/* the Play box is cut into a kiwi: a tall octagon with a small cap on top.
+   The panel itself is filled with the line colour and clipped; ::before is the same shape inset 1px,
+   filled with the panel colour, so the outline follows the cut corners. */
+.join-panel {
+  --c: 48px;          /* corner cut */
+  --n: 14px;          /* cap height */
+  --w: 22px;          /* cap half-width */
+  position: relative; isolation: isolate; border: 0; background: var(--line);
+  padding: calc(var(--n) + 34px) 22px 34px;
+  clip-path: polygon(
+    calc(50% - var(--w)) 0, calc(50% + var(--w)) 0, calc(50% + var(--w)) var(--n),
+    calc(100% - var(--c)) var(--n), 100% calc(var(--n) + var(--c)),
+    100% calc(100% - var(--c)), calc(100% - var(--c)) 100%,
+    var(--c) 100%, 0 calc(100% - var(--c)),
+    0 calc(var(--n) + var(--c)), var(--c) var(--n), calc(50% - var(--w)) var(--n));
+}
+.join-panel::before {
+  content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--panel);
+  clip-path: polygon(
+    calc(50% - var(--w) + 1px) 0, calc(50% + var(--w) - 1px) 0, calc(50% + var(--w) - 1px) var(--n),
+    calc(100% - var(--c)) var(--n), 100% calc(var(--n) + var(--c)),
+    100% calc(100% - var(--c)), calc(100% - var(--c)) 100%,
+    var(--c) 100%, 0 calc(100% - var(--c)),
+    0 calc(var(--n) + var(--c)), var(--c) var(--n), calc(50% - var(--w) + 1px) var(--n));
+}
 #name, .alliance-new input, #alliance-search {
   border-radius: 0; border: 1px solid var(--line); background: var(--cell); font-weight: 700;
 }
@@ -113,6 +173,42 @@ td { border-top: 1px solid var(--hair); font-weight: 600; }
 td.n { font-family: var(--display); font-weight: 900; font-size: .98rem; }
 tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .board-empty { color: var(--muted); }
+
+/* the all-time leaderboards (tabs + boards) sit inside a folded cloth napkin:
+   white cloth, a stitched hem just inside the edge, the top-left corner folded over,
+   and two folded layers peeking out underneath at the bottom right */
+.napkin {
+  --cloth: #ffffff;
+  --fold: 34px;
+  position: relative; isolation: isolate;
+  margin: 0 12px 12px 0;                       /* room for the layers underneath */
+  padding: 22px 18px 16px;
+  background: var(--cloth);
+  border: 1.5px solid var(--line); border-radius: 3px 6px 5px 4px;
+  box-shadow:
+    5px 5px 0 -1.5px var(--cloth), 5px 5px 0 0 var(--line),      /* second layer */
+    10px 10px 0 -1.5px var(--cloth), 10px 10px 0 0 var(--line);  /* third layer */
+}
+/* the boards inside are plain cloth: no box of their own */
+.napkin .board { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0 4px; }
+.napkin .board th { background: var(--cloth); }
+/* tabs start right of the folded corner */
+.napkin .board-tabs { margin: 0 0 10px calc(var(--fold) - 10px); background: var(--cloth); }
+/* stitched hem */
+.napkin::before {
+  content: ""; position: absolute; inset: 7px; z-index: 2; pointer-events: none;
+  border: 1.5px dashed #8d939b; border-radius: 2px;
+}
+/* the folded-over corner: page colour outside the fold, the cloth's underside inside it */
+.napkin::after {
+  content: ""; position: absolute; left: -1.5px; top: -1.5px; z-index: 3; pointer-events: none;
+  width: var(--fold); height: var(--fold);
+  background:
+    linear-gradient(135deg, var(--bg) 0 calc(50% - 1px), var(--line) calc(50% - 1px) calc(50% + .5px), #eceef1 calc(50% + .5px));
+  border-right: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line);
+  border-bottom-right-radius: 3px;
+}
+
 .board-wrap .section-title small, .board h2 small { color: var(--ink); }
 
 /* ---------- corner buttons + QR: square cells with a hard shadow ---------- */
@@ -121,6 +217,8 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 }
 .corner-btn { font-weight: 800; }
 .corner-btn span { border-radius: 0; background: var(--ink); color: var(--bg); }
+/* the ? on How to play: a black outlined square, white inside (same as the step numbers) */
+#open-howto span { box-sizing: border-box; border: 2px solid var(--line); background: #fff; color: var(--ink); }
 .corner-btn:active, .lobby-qr:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--line); }
 .lobby-qr small { color: var(--ink); font-family: var(--narrow); }
 .lobby-qr small::before { content: "[ "; }
@@ -156,7 +254,7 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .plate-thumb { box-shadow: 0 0 0 2px #2b1f1b, 3px 3px 0 2px #2b1f1b33; }
 
 /* how to play */
-.steps li::before { border-radius: 0; background: var(--ink); color: var(--bg); font-family: var(--display); font-weight: 900; }
+.steps li::before { box-sizing: border-box; border: 2px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font-family: var(--display); font-weight: 900; }
 .steps li { padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
 .steps b { font-weight: 900; }
 .steps span { color: #34373c; }
@@ -275,25 +373,138 @@ td.n.key { font-size: 1.1rem; }
 :root[data-theme="wanderer"] .primary:hover { box-shadow: 5px 5px 0 #fff; }
 :root[data-theme="wanderer"] .primary:active { box-shadow: 1px 1px 0 #fff; }
 
+/* ---------- The Kilnward theme: picking that plate turns the page background the plate's brick red ----------
+   Red paper; cells keep their usual colours. Text that sits straight on the red turns white. */
+:root[data-theme="kilnward"] { --bg: #8a3a24; }
+:root[data-theme="kilnward"] .brand,
+:root[data-theme="kilnward"] .section-title,
+:root[data-theme="kilnward"] .section-title small,
+:root[data-theme="kilnward"] .lobby > .hint { color: #fff; }
+:root[data-theme="kilnward"] .brand { border-bottom-color: #fff; }
+:root[data-theme="kilnward"] #motion-toggle { color: #fff; border-color: #fff; }
+:root[data-theme="kilnward"] .overlay { background: #8a3a24e6; color: #fff; }
+/* the blessing + plate name on the plate rim match the red page */
+:root[data-theme="kilnward"] .rim-text text { fill: var(--bg); }
+
+/* ---------- The Unfinished Feast theme: the page background takes the brown of the plate's rings, as they look lit on screen ----------
+   Text that sits straight on the brown turns white; the text on the plate rim is the same brown. */
+:root[data-theme="unfinished"] { --bg: #655240; }
+:root[data-theme="unfinished"] .brand,
+:root[data-theme="unfinished"] .section-title,
+:root[data-theme="unfinished"] .section-title small,
+:root[data-theme="unfinished"] .lobby > .hint { color: #fff; }
+:root[data-theme="unfinished"] .brand { border-bottom-color: #fff; }
+:root[data-theme="unfinished"] #motion-toggle { color: #fff; border-color: #fff; }
+:root[data-theme="unfinished"] .overlay { background: #655240e6; color: #fff; }
+:root[data-theme="unfinished"] .rim-text text { fill: var(--bg); }
+
+/* ---------- The Hearthwell theme: the page background takes the plate's pale yellow, as it looks lit on screen ----------
+   Light enough that the usual dark text stays as it is. */
+:root[data-theme="hearthwell"] { --bg: #ffffe2; }
+:root[data-theme="hearthwell"] .overlay { background: #ffffe2e6; }
+
+/* ---------- The Iron Vow theme: the page background takes the plate's steel grey, as it looks lit on screen ---------- */
+:root[data-theme="ironvow"] { --bg: #e2e5eb; }
+:root[data-theme="ironvow"] .overlay { background: #e2e5ebe6; }
+/* the dinner plate behind the 3D plate turns the same grey: multiplying tints the white and keeps the shading */
+:root[data-theme="ironvow"] .plate3d { background-color: #e2e5eb; background-blend-mode: multiply; }
+:root[data-theme="ironvow"] .plate3d::before { background: linear-gradient(135deg, #ffffff4d 0%, #ffffff00 42%, #ffffff00 58%, #00000017 100%); }
+
+/* ---------- The Divided Threshold theme: the page background takes the plate's cream, as it looks lit on screen ---------- */
+:root[data-theme="threshold"] { --bg: #ffffea; }
+:root[data-theme="threshold"] .overlay { background: #ffffeae6; }
+
+/* the "Play" heading sits inside the white Play box, so it stays dark in the coloured themes */
+:root[data-theme] .join-panel > .section-title { color: var(--ink); }
+/* same for the light boxes on the coloured pop-up screens (loadout, scans, results) */
+:root[data-theme] .overlay .panel { color: var(--ink); }
+
+/* ---------- big titles in pixel lettering ----------
+   Stuffed!, section headings (Play), sheet titles (Collection, How to play, Join Alliance),
+   dialog titles, and the blessing + plate names curved on the rim.
+   Pixelify Sans: a pixel font with weights 400-700; titles use the boldest. */
+.brand, .brand-logo,
+.section-title,
+.sheet-head h2, .scan-dialog h2, .result h2,
+.rim-text text {
+  font-family: var(--pixel); font-weight: 700; font-style: normal; letter-spacing: .02em;
+  text-transform: uppercase; line-height: 1.1;
+  -webkit-font-smoothing: none; font-smooth: never;   /* keep pixel edges hard where the browser allows */
+}
+.brand { font-size: 2.2rem; }
+.section-title { font-size: 1.6rem; }
+.sheet-head h2, .scan-dialog h2, .result h2 { font-size: 1.5rem; }
+.rim-text text { font-size: 5px; }
+
 /* How to play: key words (classes, weapons, buttons, plates) in bold blue */
 .steps .kw { font-style: normal; font-weight: 800; color: var(--blue); }
-/* Wanderer theme: sheets stay white so their text and blue key words read clearly */
-:root[data-theme="wanderer"] .sheet { background: var(--panel); }
+/* Kilnward theme: white sheets, key words in the plate's brick red */
+:root[data-theme="kilnward"] .sheet { background: #fff; }
+:root[data-theme="kilnward"] .steps .kw { color: #8a3a24; }
+/* Iron Vow + Hearthwell themes: white sheets, key words in a darker tone of the plate's colour */
+:root[data-theme="ironvow"] .sheet,
+:root[data-theme="hearthwell"] .sheet { background: #fff; }
+:root[data-theme="ironvow"] .steps .kw { color: #5f6b7d; }      /* darker steel grey */
+:root[data-theme="hearthwell"] .steps .kw { color: #946c00; }   /* darker yellow */
+/* Wanderer + Unfinished Feast themes: sheets stay white so their text and blue key words read clearly */
+:root[data-theme="wanderer"] .sheet,
+:root[data-theme="unfinished"] .sheet { background: var(--panel); }
+:root[data-theme="unfinished"] .steps .kw { color: #7a4f2a; }   /* brown key words, a little warmer than the page so they stand out from the dark grey text */
+/* text on black buttons and tabs is normally the page colour; brown on black is too dark, so it turns white */
+:root[data-theme="unfinished"] .corner-btn span,
+:root[data-theme="unfinished"] .board-tab[aria-selected="true"],
+:root[data-theme="unfinished"] .primary:not(.join-btn),
+:root[data-theme="unfinished"] .melee-card.picked,
+:root[data-theme="unfinished"] .melee-card.picked small { color: #fff; }
 
-/* ---------- loadout: the melee card you drew from the real deck ---------- */
-.card-title { margin: 4px 0 8px; font-family: var(--display); font-weight: 900; font-size: 1rem; text-align: left; }
-.card-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; }
+/* ---------- pick a card: four melee weapon cards, shown after the face scan ---------- */
+.card-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; width: min(100%, 270px); margin: 0 auto 18px; }
 .melee-card {
   position: relative; aspect-ratio: 5 / 7; display: grid; place-content: center; justify-items: center; gap: 2px;
   border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit;
   box-shadow: 3px 3px 0 var(--line); padding: 14px 4px 18px; transition: transform .12s;
 }
-.melee-card span { font-size: 1.9rem; line-height: 1; }
-.melee-card b { font-family: var(--display); font-weight: 900; font-size: .8rem; }
-.melee-card small { font-family: var(--narrow); font-size: .58rem; color: var(--muted); line-height: 1.15; }
-.melee-card .corner { position: absolute; top: 4px; left: 5px; font-style: normal; font-size: .7rem; }
+.melee-card span { font-size: 3rem; line-height: 1; }
+.melee-card b { font-family: var(--display); font-weight: 900; font-size: 1rem; }
+.melee-card small { font-family: var(--narrow); font-size: .74rem; color: var(--muted); line-height: 1.15; }
+.melee-card .corner { position: absolute; top: 4px; left: 6px; font-style: normal; font-size: .95rem; }
 .melee-card .corner.bottom { top: auto; left: auto; bottom: 4px; right: 5px; transform: rotate(180deg); }
 .melee-card.picked { background: var(--ink); color: var(--bg); transform: translateY(-4px); box-shadow: 3px 7px 0 var(--blue); }
 .melee-card.picked small { color: var(--bg); }
-.card-desc { min-height: 2.4em; margin: 0 0 12px; text-align: left; }
-.card-slot { box-shadow: inset 0 -3px 0 var(--blue); }
+.card-desc { min-height: 2.9em; margin: 0 0 12px; text-align: center; }
+.card-panel .primary:disabled { opacity: .4; }
+#card-screen { overflow-y: auto; }
+#card-screen .card-panel { margin: auto 0; }
+/* the loadout has two food slots side by side */
+#loadout-slots { grid-template-columns: repeat(2, 1fr); }
+#loadout-slots .slot:not(.plate-slot) { aspect-ratio: auto; min-height: 104px; }
+#loadout-slots .slot:nth-child(2) { border-right: 0; }
+
+/* Join game button wears the chosen plate's colour; game.js picks black or white text for contrast */
+.join-btn { background: var(--plate-btn, var(--ink)); color: var(--plate-ink, var(--bg)); border: 2px solid #111; box-shadow: 4px 4px 0 #111; }
+.join-btn:hover { background: var(--plate-btn, #000); color: var(--plate-ink, var(--bg)); filter: brightness(.94); box-shadow: 5px 5px 0 #111; }
+/* Join game and Join Alliance are curved pixel-art sausages: drawn by sausage.js on a tiny canvas
+   behind the text. --sausage-fill sets the casing colour. */
+.sausage-btn, .sausage-btn:hover, .sausage-btn:active {
+  position: relative; isolation: isolate; background: transparent; border: 0; border-radius: 0; box-shadow: none; filter: none;
+  min-height: 62px; padding: 10px 28px 12px; overflow: visible;
+}
+.sausage-btn > span { position: relative; z-index: 1; }
+.sausage {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
+  image-rendering: pixelated; image-rendering: crisp-edges;   /* keep the pixels square and sharp */
+}
+.sausage-btn:hover .sausage { filter: brightness(.94); }
+.sausage-btn > span {
+  font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .04em;
+}
+/* Join game: the plate's colour, big italic label in [ brackets ] */
+.join-btn { --sausage-fill: var(--plate-btn, var(--ink)); }
+.join-btn > span { font-style: italic; font-size: 1.05rem; }
+.join-btn > span::before { content: "[ "; font-style: normal; }
+.join-btn > span::after  { content: " ]"; font-style: normal; }
+/* Join Alliance: a plain light casing; light grey once you're in an alliance */
+.alliance-btn { --sausage-fill: var(--cell); color: var(--ink); font-size: .9rem; }
+.alliance-btn.joined { --sausage-fill: var(--soft); background: transparent; }
+/* the Wanderer theme gives buttons a white box shadow; the sausages draw their own */
+:root[data-theme="wanderer"] .sausage-btn, :root[data-theme="wanderer"] .sausage-btn:hover, :root[data-theme="wanderer"] .sausage-btn:active { box-shadow: none; }

@@ -155,7 +155,7 @@ const LOADOUT_SLOTS = 3;   // weapon slots; the 4th (locked) slot is always your
 const FILES = {
   "/index.html": "text/html", "/style.css": "text/css", "/retro.css": "text/css", "/game.js": "text/javascript", "/plate3d.js": "text/javascript",
   "/sfx.js": "text/javascript", "/face-core.js": "text/javascript", "/face-worker.js": "text/javascript", "/body-worker.js": "text/javascript",
-  "/food-core.js": "text/javascript", "/food-worker.js": "text/javascript",
+  "/food-core.js": "text/javascript", "/food-worker.js": "text/javascript", "/sausage.js": "text/javascript",
   "/models/det_500m.onnx": "application/octet-stream", "/models/w600k_mbf.onnx": "application/octet-stream",
 };
 const server = http.createServer((req, res) => {
@@ -383,8 +383,8 @@ wss.on("connection", (ws) => {
       if (alliance) registerAlliance(alliance);
       const ammo = plateAmmo(msg.plateFood);
       // plate food is only allowed if it was scanned (has ammo)
-      // melee weapons come from a real deck of cards: each player draws ONE (fork, knife, spoon or
-      // chopstick). Keep only the first card weapon sent, in slot 1; the other slots are plate food.
+      // each player picks ONE melee card after the face scan (fork, chopstick, spoon or
+      // knife). Keep only the first card weapon sent, in slot 1; the other slots are plate food.
       const picked = [...new Set((Array.isArray(msg.loadout) ? msg.loadout : []).filter((w) => WEAPONS[w] && (!WEAPONS[w].plate || ammo[w])))];
       const card = picked.find((w) => !WEAPONS[w].plate) || "fork";
       const loadout = [card, ...picked.filter((w) => WEAPONS[w].plate)].slice(0, LOADOUT_SLOTS);

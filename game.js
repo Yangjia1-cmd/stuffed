@@ -13,7 +13,7 @@
     plant: { label: "The Guarden Gardian", desc: "Your health recovers 2× faster.",                     ammo: "broccoli" },
     carbs: { label: "The Sugarmancer",desc: "Every third successful hit bounces to one nearby opponent for 50% damage.", ammo: "candy" },
   };
-  // Weapons for the 3 loadout slots. melee = target must be close (full or half body on screen).
+  // Weapons: the four cards (melee) + plate food. melee = target must be close (full or half body on screen).
   const WEAPONS = {
     fork:      { emoji: "🍴", label: "Fork",      range: "melee", color: "#d6453d", desc: "5 damage. You have to be up close." },
     knife:     { emoji: "🔪", label: "Knife",     range: "melee", color: "#b3261e", desc: "5 damage, then they bleed 1 health per second for 3 seconds. Bleeds stack." },
@@ -38,7 +38,7 @@
     WEAPONS[plateWid(label)] = { emoji, label: name, plural, color, range: "ranged", plate: true, ammo: PER_ITEM, gapMs: 250 };
   }
   const RANGE_TAG = { melee: "Melee · close", reach: "Melee · 2 m reach", ranged: "Ranged · any distance" };
-  const SLOTS = 3;   // weapon slots; slot 4 is locked to your plate
+  const SLOTS = 3;   // battle slots: your card, then 2 plate foods; slot 4 is locked to your plate
   // name -> [category, emoji]. (Food list kept for messages.)
   const FOODS = {
     "hot dog": ["meat", "🌭"], burger: ["meat", "🍔"], hamburger: ["meat", "🍔"], steak: ["meat", "🥩"],
@@ -156,7 +156,8 @@
   function updateOnline() {
     const n = roster.length;
     $("#online").textContent = n;
-    $("#online-lobby").textContent = n ? `${n} playing now` : "";
+    const online = $("#online-lobby");   // its heading was removed; skip if it isn't on the page
+    if (online) online.textContent = n ? `${n} playing now` : "";
   }
 
   /* ---------------- collection (plates) ---------------- */
@@ -174,12 +175,38 @@
     const p = plates.find((x) => x.id === id) || plates[0];
     if (!p) return;
     localStorage.setItem("foodfight.plate", p.id);
-    // The Wanderer's Offering re-skins the whole site in its own blue and white (retro.css)
-    const themed = p.id === "willow";
-    document.documentElement.dataset.theme = themed ? "wanderer" : "";
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themed ? "#2f62b8" : "#e9ebee");
-    $("#plate-label").innerHTML = escapeHtml(p.name) +
-      (p.blessing ? `<span class="plate-blessing">✦ Blessing: ${escapeHtml(p.blessing.name)}</span>` : "");
+    // Some plates re-skin the site (retro.css):
+    //   blue ("wanderer"): The Wanderer's Offering
+    //   brown ("unfinished"): The Unfinished Feast
+    //   red  ("kilnward"): The Kilnward, The First Harvest
+    //   pale yellow ("hearthwell"): The Hearthwell
+    //   steel grey ("ironvow"): The Iron Vow
+    //   cream ("threshold"): The Divided Threshold
+    // The light ones use the plate's colour as it looks on screen (the 3D lighting brightens it).
+    const THEMES = {
+      willow: ["wanderer", "#2f62b8"], unfinished: ["unfinished", "#655240"],
+      butcher: ["kilnward", "#8a3a24"], harvest: ["kilnward", "#8a3a24"],
+      midnight: ["hearthwell", "#ffffe2"],
+      terracotta: ["ironvow", "#e2e5eb"],
+      golden: ["threshold", "#ffffea"],
+    };
+    const [theme, themeColor] = THEMES[p.id] || ["", "#e9ebee"];
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor);
+    // Join game button takes the plate's colour; dark plate → white text, light plate → black text
+    const btn = $("#join-btn");
+    if (btn && p.body) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(p.body.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      btn.style.setProperty("--plate-btn", p.body);
+      btn.style.setProperty("--plate-ink", lum > 0.179 ? "#111" : "#fff");
+    }
+    $("#plate-label").textContent = p.name;
+    // curved along the rim of the plate frame: blessing over the top, plate name under the bottom
+    $("#rim-name").textContent = p.name;
+    $("#rim-blessing").textContent = p.blessing ? `✦ ${p.blessing.name} ✦` : "";
+    $("#plate3d").setAttribute("aria-label", `Your plate, rotating` + (p.blessing ? `. Blessing: ${p.blessing.name}` : ""));
     dispatchEvent(new CustomEvent("ff:plate", { detail: p.id }));
   }
   // previewId: a locked plate the player tapped, shown in the detail panel without equipping it
@@ -708,7 +735,9 @@
     if (!current()) return;
     $("#scan").hidden = true;
     stopCamera();
-    S.loadout = await chooseLoadout();
+    const card = await pickCard();          // the only melee weapon for this round
+    if (!current()) return;
+    S.loadout = [card, ...await chooseLoadout()];   // then plate food
     if (!current()) return;
     selectWeapon(S.loadout[0]);
     connect();
@@ -722,31 +751,59 @@
     myId = res.id;
     startArena();
   }
-  /* ---------------- loadout: 3 weapon slots + locked plate slot ---------------- */
+  /* ---------------- pick a card: right after the face scan ---------------- */
+  // Four cards, one per melee weapon. The card you pick is your only melee weapon for the round.
+  const CARD_WEAPONS = ["fork", "chopstick", "spoon", "knife"];
+  function pickCard() {
+    let card = null;
+    const render = () => {
+      $("#card-pick").innerHTML = CARD_WEAPONS.map((id) => {
+        const w = WEAPONS[id];
+        return `<button type="button" class="melee-card${id === card ? " picked" : ""}" data-card="${id}" aria-pressed="${id === card}">
+          <i class="corner">${w.emoji}</i><span>${w.emoji}</span><b>${w.label}</b><small>${RANGE_TAG[w.range]}</small><i class="corner bottom">${w.emoji}</i>
+        </button>`;
+      }).join("");
+      $("#card-desc").textContent = card ? `${WEAPONS[card].label}: ${WEAPONS[card].desc}` : "Tap a card to see what it does.";
+      $("#card-go").disabled = !card;
+      $("#card-go").textContent = card ? `Take the ${WEAPONS[card].label}` : "Pick a card";
+    };
+    return new Promise((resolve) => {
+      $("#card-pick").onclick = (e) => {
+        const b = e.target.closest("[data-card]"); if (!b) return;
+        card = b.dataset.card;   // one card only: tapping another one swaps it
+        render();
+        $(`#card-pick [data-card="${card}"]`).focus();
+      };
+      $("#card-go").onclick = () => {
+        if (!card) return;
+        $("#card-screen").hidden = true;
+        resolve(card);
+      };
+      render();
+      $("#card-screen").hidden = false;
+    });
+  }
+
+  /* ---------------- loadout: food slots + locked plate slot (the melee card is already picked) ---------------- */
   const ownedPlates = () => (window.FF_PLATES || []).filter((p) => plateUnlocked(p));
-  // Melee weapons come from a real deck of cards: each player draws one card (fork, knife, spoon or
-  // chopstick) and taps the matching card here. Slot 1 holds that card; slots 2-3 hold plate food.
-  const CARD_WEAPONS = ["fork", "knife", "spoon", "chopstick"];
-  const CARD_SLOT = 0;
+  const FOOD_SLOTS = SLOTS - 1;   // in battle, slot 1 is the card
   function chooseLoadout() {
-    // slots start empty every round: slot 1 = the card you drew, slots 2-3 = food from your plate
-    const slots = Array(SLOTS).fill(null);
-    const freeSlot = () => slots.findIndex((w, i) => i !== CARD_SLOT && !w);
+    // food slots start empty every round
+    const slots = Array(FOOD_SLOTS).fill(null);
+    const freeSlot = () => slots.indexOf(null);
     let picking = false;
     $("#plate-pick-msg").textContent = "";
     const render = () => {
       const plates = window.FF_PLATES || [];
       const plate = plates.find((p) => p.id === S.plate) || plates[0];
       const owned = ownedPlates();
-      $("#loadout-slots").innerHTML = slots.map((w, i) => i === CARD_SLOT
-        ? (w ? `<button type="button" class="slot filled card-slot" data-slot="${i}"><span>${WEAPONS[w].emoji}</span>${WEAPONS[w].label}<small>🃏 Your card</small></button>`
-             : `<button type="button" class="slot card-slot" data-slot="${i}"><span>🃏</span>Pick your card<small>Slot 1</small></button>`)
-        : w ? `<button type="button" class="slot filled" data-slot="${i}"><span>${WEAPONS[w].emoji}</span>${WEAPONS[w].label}<small>Slot ${i + 1}</small></button>`
-        : `<button type="button" class="slot" data-slot="${i}"><span>＋</span>Plate food<small>Slot ${i + 1}</small></button>`).join("") +
-        // slot 4: locked to your plate (shield + blessing). Tap to swap if you own more than one.
-        (plate ? `<button type="button" class="slot filled plate-slot${picking ? " picking" : ""}" data-plate-slot aria-label="Slot 4, locked: your plate ${escapeHtml(plate.name)}${owned.length > 1 ? ". Tap to change" : ""}">
+      $("#loadout-slots").innerHTML = slots.map((w, i) => w
+        ? `<button type="button" class="slot filled" data-slot="${i}"><span>${WEAPONS[w].emoji}</span>${WEAPONS[w].label}<small>Food ${i + 1}</small></button>`
+        : `<button type="button" class="slot" data-slot="${i}"><span>＋</span>Plate food<small>Food ${i + 1}</small></button>`).join("") +
+        // locked to your plate (shield + blessing). Tap to swap if you own more than one.
+        (plate ? `<button type="button" class="slot filled plate-slot${picking ? " picking" : ""}" data-plate-slot aria-label="Locked: your plate ${escapeHtml(plate.name)}${owned.length > 1 ? ". Tap to change" : ""}">
           <span class="plate-thumb" style="--body:${plate.body};--rim:${plate.rim}"></span>
-          <div><small>🔒 Slot 4 · Plate</small><b>${escapeHtml(plate.name)}</b>${plate.blessing ? `<em>✦ ${escapeHtml(plate.blessing.name)}</em>` : ""}</div>
+          <div><small>🔒 Your plate</small><b>${escapeHtml(plate.name)}</b>${plate.blessing ? `<em>✦ ${escapeHtml(plate.blessing.name)}</em>` : ""}</div>
           ${owned.length > 1 ? `<i class="swap">${picking ? "Close" : "Change"}</i>` : ""}</button>` : "");
       $("#plate-pick").hidden = !picking;
       $("#plate-pick").innerHTML = picking ? owned.map((p) => `
@@ -754,15 +811,6 @@
           <span class="plate-thumb" style="--body:${p.body};--rim:${p.rim}"></span>
           <b>${escapeHtml(p.name)}</b>${p.blessing ? `<small>✦ ${escapeHtml(p.blessing.name)}</small>` : ""}
         </button>`).join("") : "";
-      // the four melee cards: tap the one you drew from the real deck
-      const card = slots[CARD_SLOT];
-      $("#card-pick").innerHTML = CARD_WEAPONS.map((id) => {
-        const w = WEAPONS[id];
-        return `<button type="button" class="melee-card${id === card ? " picked" : ""}" data-card="${id}" aria-pressed="${id === card}">
-          <i class="corner">${w.emoji}</i><span>${w.emoji}</span><b>${w.label}</b><small>${RANGE_TAG[w.range]}</small><i class="corner bottom">${w.emoji}</i>
-        </button>`;
-      }).join("");
-      $("#card-desc").textContent = card ? `${WEAPONS[card].emoji} ${WEAPONS[card].label}: ${WEAPONS[card].desc}` : "Draw a card from the deck, then tap the same card here.";
       // ranged weapons: only the food scanned on your real plate
       const scanned = Object.keys(S.plateFood).filter((id) => S.plateFood[id] > 0);
       $("#plate-food-summary").textContent = scanned.length
@@ -779,8 +827,6 @@
           <span>${w.emoji}</span><div><b>${w.label}${w.plate ? ` ×${n * PER_ITEM}` : ""}</b> <em class="${w.range}">${tag}</em><small>${desc}</small></div>
         </button>`;
       }).join("");
-      $("#loadout-go").disabled = !slots[CARD_SLOT];
-      $("#loadout-go").textContent = slots[CARD_SLOT] ? "Fight!" : "Pick your card first";
     };
     return new Promise((resolve) => {
       $("#loadout-slots").onclick = (e) => {
@@ -790,13 +836,7 @@
           render(); return;
         }
         const b = e.target.closest("[data-slot]"); if (!b) return;
-        if (+b.dataset.slot === CARD_SLOT) { $("#card-pick").scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }   // change it by tapping another card
         slots[+b.dataset.slot] = null; render();
-      };
-      $("#card-pick").onclick = (e) => {
-        const b = e.target.closest("[data-card]"); if (!b) return;
-        slots[CARD_SLOT] = b.dataset.card;   // one card only: tapping another one swaps it
-        render();
       };
       $("#plate-pick").onclick = (e) => {
         const b = e.target.closest("[data-plate]"); if (!b) return;
@@ -811,7 +851,7 @@
         const b = e.target.closest("[data-weapon]"); if (!b) return;
         const id = b.dataset.weapon, at = slots.indexOf(id);
         if (at >= 0) slots[at] = null;                       // tap an equipped weapon to take it out
-        else { const free = freeSlot(); if (free >= 0) slots[free] = id; else $("#plate-pick-msg").textContent = "Slots 2 and 3 are full. Tap one to empty it."; }
+        else { const free = freeSlot(); if (free >= 0) slots[free] = id; else $("#plate-pick-msg").textContent = "Both food slots are full. Tap one to empty it."; }
         render();
       };
       $("#plate-food-scan").onclick = async () => {
@@ -820,7 +860,7 @@
         S.plateFood = {};
         for (const [label, n] of Object.entries(counts)) if (n > 0) S.plateFood[plateWid(label)] = Math.min(MAX_ITEMS, n);
         // drop plate food that's no longer on the plate, then put new food into empty slots
-        for (let i = 0; i < SLOTS; i++) if (slots[i] && WEAPONS[slots[i]].plate && !S.plateFood[slots[i]]) slots[i] = null;
+        for (let i = 0; i < FOOD_SLOTS; i++) if (slots[i] && WEAPONS[slots[i]].plate && !S.plateFood[slots[i]]) slots[i] = null;
         for (const id of Object.keys(S.plateFood)) {
           const free = freeSlot();
           if (!slots.includes(id) && free >= 0) slots[free] = id;
@@ -830,7 +870,6 @@
         render();
       };
       $("#loadout-go").onclick = () => {
-        if (!slots[CARD_SLOT]) return;   // the card you drew is required
         const chosen = slots.filter(Boolean);
         $("#loadout").hidden = true;
         S.ammo = {};   // fresh ammo for this round (plate food counts come from the scan)
@@ -1008,6 +1047,7 @@
     toggleMic(false);
     stopCamera();
     $("#scan").hidden = true;
+    $("#card-screen").hidden = true;
     $("#loadout").hidden = true;
     $("#food-scan").hidden = true; plateScanId++;
     if (myId != null) { myId = null; ws?.close(); }  // server drops us; we reconnect as a spectator
@@ -1124,7 +1164,7 @@
   /* ---------------- throwing ---------------- */
   const arenaRect = () => $("#arena").getBoundingClientRect();
   function attack(weaponId = S?.weapon, tapX, tapY) {
-    if (!S?.running || myId == null || S.ko || !$("#scan").hidden || !$("#loadout").hidden || !$("#food-scan").hidden || !WEAPONS[weaponId]) return;
+    if (!S?.running || myId == null || S.ko || !$("#scan").hidden || !$("#card-screen").hidden || !$("#loadout").hidden || !$("#food-scan").hidden || !WEAPONS[weaponId]) return;
     if (S.blocking) { feed("Lower your plate to attack"); return; }
     const now = performance.now();
     // Fast Food (The Wanderer's Offering): 10% shorter cooldown
@@ -1307,7 +1347,7 @@
   /* ---------------- heal: +25 health instantly, 10 second cooldown ---------------- */
   const HEAL_AMOUNT = 25, HEAL_COOLDOWN = 10000;
   function heal() {
-    if (!S?.running || myId == null || !$("#scan").hidden || !$("#loadout").hidden) return;
+    if (!S?.running || myId == null || !$("#scan").hidden || !$("#card-screen").hidden || !$("#loadout").hidden) return;
     if (S.ko) { feed("You can't heal while stuffed"); return; }
     const left = (S.healReadyAt || 0) - performance.now();
     if (left > 0) { feed(`❤️‍🩹 Heal recharging… ${Math.ceil(left / 1000)}s`); return; }
@@ -1549,6 +1589,7 @@
     const b = e.target.closest("[data-weapon]"); if (b) selectWeapon(b.dataset.weapon);
   });
   $("#loadout-cancel").addEventListener("click", leaveGame);
+  $("#card-cancel").addEventListener("click", leaveGame);
   // hold to block
   $("#block").addEventListener("pointerdown", (e) => { e.preventDefault(); $("#block").setPointerCapture(e.pointerId); setBlocking(true); });
   ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => $("#block").addEventListener(ev, () => setBlocking(false)));

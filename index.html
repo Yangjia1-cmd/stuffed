@@ -9,10 +9,10 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,900&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,900&family=Archivo+Narrow:wght@500;700&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=31">
   <!-- spec-sheet look (grey paper, thin black rules, heavy grotesque type) -->
-  <link rel="stylesheet" href="retro.css?v=9">
+  <link rel="stylesheet" href="retro.css?v=46">
 </head>
 <body>
 <main>
@@ -23,14 +23,22 @@
       <div class="brand"><i class="brand-logo">Stuffed!</i>
         <button id="motion-toggle" type="button" aria-label="Pause plate rotation" aria-pressed="false">❚❚</button>
       </div>
-      <div id="plate3d" class="plate3d" aria-label="Your plate, rotating"></div>
+      <div id="plate3d" class="plate3d" aria-label="Your plate, rotating">
+        <!-- curved along the plate's rim (filled in by game.js): blessing over the top, plate name under the bottom -->
+        <svg class="rim-text" viewBox="0 0 100 100" aria-hidden="true">
+          <path id="rim-arc-top" d="M 8.5,50 A 41.5,41.5 0 0 1 91.5,50" fill="none"/>
+          <path id="rim-arc-bottom" d="M 8.5,50 A 41.5,41.5 0 0 0 91.5,50" fill="none"/>
+          <text><textPath href="#rim-arc-top" startOffset="50%" text-anchor="middle" id="rim-blessing"></textPath></text>
+          <text><textPath href="#rim-arc-bottom" startOffset="50%" text-anchor="middle" id="rim-name"></textPath></text>
+        </svg>
+      </div>
       <p id="plate-label" class="plate-label">The Open Seat</p>
     </header>
 
     <!-- play -->
     <section class="play">
-      <h2 class="section-title">Play</h2>
       <form id="join-form" class="panel join-panel">
+        <h2 class="section-title">Play</h2>
         <input id="name" maxlength="20" autocomplete="nickname" placeholder="Your name" aria-label="Your name" required>
         <fieldset class="classes" aria-label="Choose your class">
           <label class="class-card" style="--accent:#d6453d">
@@ -50,8 +58,15 @@
           </label>
         </fieldset>
         <p id="class-desc" class="class-desc"></p>
-        <button type="submit" class="primary">Join game</button>
-        <button type="button" id="open-alliance" class="alliance-btn">⚑ Join Alliance</button>
+        <button type="submit" id="join-btn" class="primary join-btn sausage-btn">
+          <!-- a pixel-art sausage drawn behind the text (sausage.js) -->
+          <canvas class="sausage" aria-hidden="true"></canvas>
+          <span>Join game</span>
+        </button>
+        <button type="button" id="open-alliance" class="alliance-btn sausage-btn">
+          <canvas class="sausage" aria-hidden="true"></canvas>
+          <span>⚑ Join Alliance</span>
+        </button>
         <p id="alliance-status" class="hint alliance-status">Playing solo</p>
         <p id="join-status" class="hint">Needs camera + mic. Everyone joins the same game.</p>
       </form>
@@ -59,31 +74,33 @@
 
     <!-- all-time leaderboards: saved on the server, everyone who has ever joined, visible to anyone -->
     <section class="board-wrap">
-      <h2 class="section-title">All-time leaderboards <small id="online-lobby"></small></h2>
-      <div class="board-tabs" role="tablist" aria-label="Leaderboards">
-        <button type="button" role="tab" class="board-tab" data-board="kills" aria-selected="true">⚔ Kills</button>
-        <button type="button" role="tab" class="board-tab" data-board="deaths" aria-selected="false">🛡 Fewest deaths</button>
-        <button type="button" role="tab" class="board-tab" data-board="coins" aria-selected="false">🪙 Money</button>
-        <button type="button" role="tab" class="board-tab" data-board="alliance" aria-selected="false">⚑ Alliance</button>
-      </div>
-      <!-- player boards (kills / fewest deaths / money): same rows, different order -->
-      <div class="panel board" id="player-board" role="tabpanel">
-        <div class="board-scroll" tabindex="0">
-          <table>
-            <thead><tr><th>#</th><th>Player</th><th class="n" data-col="kills">Kills</th><th class="n" data-col="deaths">Deaths</th><th class="n" data-col="coins">Coins</th></tr></thead>
-            <tbody id="board-body"></tbody>
-          </table>
-          <p id="board-empty" class="board-empty">No one has played yet. Be the first!</p>
+      <!-- the folded napkin: tabs and both boards sit inside it -->
+      <div class="napkin">
+        <div class="board-tabs" role="tablist" aria-label="Leaderboards">
+          <button type="button" role="tab" class="board-tab" data-board="kills" aria-selected="true">⚔ Kills</button>
+          <button type="button" role="tab" class="board-tab" data-board="deaths" aria-selected="false">🛡 Fewest deaths</button>
+          <button type="button" role="tab" class="board-tab" data-board="coins" aria-selected="false">🪙 Money</button>
+          <button type="button" role="tab" class="board-tab" data-board="alliance" aria-selected="false">⚑ Alliance</button>
         </div>
-      </div>
-      <!-- alliance board: members' combined coins, kills and deaths -->
-      <div class="panel board" id="alliance-board" role="tabpanel" hidden>
-        <div class="board-scroll" tabindex="0">
-          <table>
-            <thead><tr><th>#</th><th>Alliance</th><th class="n">Coins</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead>
-            <tbody id="alliance-body"></tbody>
-          </table>
-          <p id="alliance-empty" class="board-empty">No alliances yet. Start one with “Join an alliance”.</p>
+        <!-- player boards (kills / fewest deaths / money): same rows, different order -->
+        <div class="panel board" id="player-board" role="tabpanel">
+          <div class="board-scroll" tabindex="0">
+            <table>
+              <thead><tr><th>#</th><th>Player</th><th class="n" data-col="kills">Kills</th><th class="n" data-col="deaths">Deaths</th><th class="n" data-col="coins">Coins</th></tr></thead>
+              <tbody id="board-body"></tbody>
+            </table>
+            <p id="board-empty" class="board-empty">No one has played yet. Be the first!</p>
+          </div>
+        </div>
+        <!-- alliance board: members' combined coins, kills and deaths -->
+        <div class="panel board" id="alliance-board" role="tabpanel" hidden>
+          <div class="board-scroll" tabindex="0">
+            <table>
+              <thead><tr><th>#</th><th>Alliance</th><th class="n">Coins</th><th class="n">Kills</th><th class="n">Deaths</th></tr></thead>
+              <tbody id="alliance-body"></tbody>
+            </table>
+            <p id="alliance-empty" class="board-empty">No alliances yet. Start one with “Join an alliance”.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -163,7 +180,8 @@
       <li><b>Pick a class</b><span><em class="kw">The Butcherer</em>: +30% damage up close.<br><em class="kw">The Guarden Gardian</em>: heals 2× faster.<br><em class="kw">The Sugarmancer</em>: every 3rd hit bounces to a nearby player for 50% damage.</span></li>
       <li><b>Solo or alliance</b></li>
       <li><b>Scan your face</b></li>
-      <li><b>Pick your loadout</b><span><em class="kw">🃏 Draw a card</em> from the real deck: that's your one melee weapon. Tap the same card in the loadout (slot 1).<br><em class="kw">🍴 Fork</em>: 5 damage, close.<br><em class="kw">🔪 Knife</em>: 5 damage, close, plus bleeding (1 per second for 3 seconds, stacks).<br><em class="kw">🥄 Spoon</em>: 4 damage, close. 3% chance to block any attack.<br><em class="kw">🥢 Chopstick</em>: 5 damage, up to 2 m.<br>Slots 2–3: <em class="kw">📷 Plate food</em>. Scan the real food on your plate: each item = 10 throws of 2.5 damage at any range. No reload.<br>Slot 4 is always your plate.</span></li>
+      <li><b>Pick a card</b><span>Four cards, four melee weapons. The one you pick is your only melee weapon.<br><em class="kw">🍴 Fork</em>: 5 damage, close.<br><em class="kw">🔪 Knife</em>: 5 damage, close, plus bleeding (1 per second for 3 seconds, stacks).<br><em class="kw">🥄 Spoon</em>: 4 damage, close. 3% chance to block any attack.<br><em class="kw">🥢 Chopstick</em>: 5 damage, up to 2 m.</span></li>
+      <li><b>Pick your loadout</b><span><em class="kw">📷 Plate food</em> (2 slots): scan the real food on your plate: each item = 10 throws of 2.5 damage at any range. No reload.<br>Your plate always comes with you.</span></li>
       <li><b>Plates &amp; blessings</b><span>Your Collection plate brings its blessing:<br><em class="kw">The Open Seat</em>: shield below 25% health.<br><em class="kw">The Wanderer&#39;s Offering</em>: attacks recharge 10% faster.<br><em class="kw">The Kilnward</em>: shield below 25% that heals 5%.<br><em class="kw">The Iron Vow</em>: your alliance gets +5% health.<br><em class="kw">The Divided Threshold</em>: far throws hit like close ones for 10 seconds.<br><em class="kw">The Hearthwell</em>: healing starts sooner and is 2% faster.<br><em class="kw">The First Harvest</em>: revive once at full health.<br><em class="kw">The Unfinished Feast</em>: +50% damage below 25% health.</span></li>
       <li><b>Attack &amp; block</b><span>Aim at a player and tap their <em class="kw">blue box</em>. Hold <em class="kw">Block</em> to raise your plate: it stops 7 attacks, then breaks.</span></li>
       <li><b>Out of food? Rescan</b><span>An empty slot becomes <em class="kw">📷 Scan plate</em>: you get 15 seconds of protection to scan more food. Miss it and wait 20 seconds to try again.</span></li>
@@ -231,16 +249,24 @@
       </div>
     </div>
 
-    <!-- loadout: 3 weapon slots + a locked 4th slot for your plate, chosen right after the face scan -->
+    <!-- pick a card: right after the face scan. The card is the player's only melee weapon -->
+    <div id="card-screen" class="overlay scan" hidden>
+      <div class="panel scan-dialog card-panel">
+        <h2>Pick a card</h2>
+        <p class="scan-sub">The card you pick is your only melee weapon.</p>
+        <div id="card-pick" class="card-pick" role="group" aria-label="Melee weapon cards"></div>
+        <p id="card-desc" class="hint card-desc" aria-live="polite"></p>
+        <button id="card-go" class="primary" type="button" disabled>Pick a card</button>
+        <button id="card-cancel" class="ghost" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- loadout: 2 plate food slots + a locked slot for your plate, chosen after the card -->
     <div id="loadout" class="overlay scan" hidden>
       <div class="panel scan-dialog loadout-panel">
         <h2>Choose your loadout</h2>
-        <p class="scan-sub">Slot 1: the card you drew. Slots 2–3: food from your plate. Slot 4 is locked to your plate.</p>
+        <p class="scan-sub">Fill both slots with food from your plate.</p>
         <div id="loadout-slots" class="slots"></div>
-        <!-- melee weapon = the card the player drew from the real deck -->
-        <h3 class="card-title">🃏 Which card did you draw?</h3>
-        <div id="card-pick" class="card-pick" role="group" aria-label="The card you drew"></div>
-        <p id="card-desc" class="hint card-desc"></p>
         <div id="plate-pick" class="plate-pick" hidden></div>
         <p id="plate-pick-msg" class="hint plate-pick-msg"></p>
         <div class="plate-food">
@@ -293,10 +319,11 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script type="module" src="plate3d.js?v=25"></script>
+<script type="module" src="plate3d.js?v=29"></script>
 <!-- face + body tracking run in Web Workers: face-worker.js (ONNX Runtime Web + InsightFace), body-worker.js (MediaPipe) -->
 <script src="config.js"></script>
 <script src="sfx.js?v=1" defer></script>
-<script src="game.js?v=44" defer></script>
+<script src="game.js?v=56" defer></script>
+<script src="sausage.js?v=2" defer></script>
 </body>
 </html>
