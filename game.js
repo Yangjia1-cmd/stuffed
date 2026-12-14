@@ -647,7 +647,6 @@
 
   /* ---------------- game ---------------- */
   let S = null;
-  let recog = null, listening = false;
 
   function startGame(name, cls) {
     flashMeOnBoard = null;
@@ -657,6 +656,7 @@
     $("#game").hidden = false;
     $("#ko").hidden = true;
     $("#arena").innerHTML = ""; $("#faces").innerHTML = "";
+    $("#feed").textContent = ""; $("#feed").classList.remove("on");
     $("#hud-name").textContent = `${name} · ${CLASSES[cls].label}`;
     $("#coins").textContent = 0; $("#kills").textContent = 0;
     S.maxHp = 100;
@@ -752,32 +752,37 @@
     startArena();
   }
   /* ---------------- pick a card: right after the face scan ---------------- */
-  // Four cards, one per melee weapon. The card you pick is your only melee weapon for the round.
+  // Four face-down cards, one per melee weapon, shuffled every time. The player taps one without
+  // knowing what it is; it flips over and that weapon is their only melee weapon for the round.
   const CARD_WEAPONS = ["fork", "chopstick", "spoon", "knife"];
   function pickCard() {
-    let card = null;
+    const deck = CARD_WEAPONS.slice();
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    let picked = -1;   // no swapping: the first card tapped is final
     const render = () => {
-      $("#card-pick").innerHTML = CARD_WEAPONS.map((id) => {
+      $("#card-pick").innerHTML = deck.map((id, i) => {
+        if (i !== picked) return `<button type="button" class="melee-card back" data-card="${i}" aria-label="Card ${i + 1}, face down"${picked >= 0 ? " disabled" : ""}><span>?</span></button>`;
         const w = WEAPONS[id];
-        return `<button type="button" class="melee-card${id === card ? " picked" : ""}" data-card="${id}" aria-pressed="${id === card}">
+        return `<div class="melee-card picked">
           <i class="corner">${w.emoji}</i><span>${w.emoji}</span><b>${w.label}</b><small>${RANGE_TAG[w.range]}</small><i class="corner bottom">${w.emoji}</i>
-        </button>`;
+        </div>`;
       }).join("");
-      $("#card-desc").textContent = card ? `${WEAPONS[card].label}: ${WEAPONS[card].desc}` : "Tap a card to see what it does.";
-      $("#card-go").disabled = !card;
-      $("#card-go").textContent = card ? `Take the ${WEAPONS[card].label}` : "Pick a card";
+      const w = WEAPONS[deck[picked]];
+      $("#card-desc").textContent = w ? `You got the ${w.label}! ${w.desc}` : "Tap a card to flip it. You only get one pick.";
+      $("#card-go").disabled = !w;
+      $("#card-go").textContent = w ? "Continue" : "Pick a card";
     };
     return new Promise((resolve) => {
       $("#card-pick").onclick = (e) => {
-        const b = e.target.closest("[data-card]"); if (!b) return;
-        card = b.dataset.card;   // one card only: tapping another one swaps it
+        const b = e.target.closest("[data-card]"); if (!b || picked >= 0) return;
+        picked = +b.dataset.card;
         render();
-        $(`#card-pick [data-card="${card}"]`).focus();
+        $("#card-go").focus({ preventScroll: true });
       };
       $("#card-go").onclick = () => {
-        if (!card) return;
+        if (picked < 0) return;
         $("#card-screen").hidden = true;
-        resolve(card);
+        resolve(deck[picked]);
       };
       render();
       $("#card-screen").hidden = false;
@@ -1022,7 +1027,6 @@
     feed("Aim at a player. Recognized players get a blue box");
     initPlateShield();
     loadBodyModel();
-    if (!listening) toggleMic(true);
     clearInterval(S.loop);
     let busy = false;
     S.loop = setInterval(async () => {
@@ -1044,7 +1048,6 @@
     if (!S) return;
     S.running = false;
     clearInterval(S.loop);
-    toggleMic(false);
     stopCamera();
     $("#scan").hidden = true;
     $("#card-screen").hidden = true;
@@ -1517,68 +1520,21 @@
   }
   // One notification at a time at the top of the screen: a new message replaces the old one
   // (no stacking), then it fades out after 3 seconds.
+  // one line of text at a time: a new message replaces the old one
   let feedTimer = null;
   function feed(msg) {
-    const box = $("#feed");
-    let d = box.firstElementChild;
-    if (!d) { d = document.createElement("div"); box.appendChild(d); }
-    while (d.nextElementSibling) d.nextElementSibling.remove();
-    d.textContent = msg;
-    d.style.animation = "none"; void d.offsetWidth; d.style.animation = "";   // restart the fade
+    const line = $("#feed");
+    line.textContent = msg;
+    line.classList.add("on");
+    line.style.fontSize = "";
+    // a long message shrinks to stay on one line
+    const over = line.scrollWidth / line.clientWidth;
+    if (over > 1) line.style.fontSize = `${Math.max(11, Math.floor(parseFloat(getComputedStyle(line).fontSize) / over))}px`;
     clearTimeout(feedTimer);
-    feedTimer = setTimeout(() => d.remove(), 3000);
+    feedTimer = setTimeout(() => line.classList.remove("on"), 2500);
   }
-
-  /* ---------------- voice: say a weapon ("fork", "knife") to attack with it ---------------- */
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const VOICE = { fork: "fork", forks: "fork", knife: "knife", knives: "knife", spoon: "spoon", spoons: "spoon", chopstick: "chopstick", chopsticks: "chopstick",
-    heal: "heal" };
-  // plate food: say its name ("oreo", "oreos") to throw it
-  for (const [label, [, name, plural]] of Object.entries(PLATE_FOODS)) {
-    for (const word of [label, name.toLowerCase(), plural.toLowerCase()]) if (!VOICE[word]) VOICE[word] = plateWid(label);
-  }
-  const FOOD_WORDS = Object.keys(VOICE).sort((a, b) => b.length - a.length);
-  function matchFoods(text) {
-    const t = " " + text.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ") + " ";
-    const hits = [];
-    for (const w of FOOD_WORDS) {
-      let i = 0;
-      while ((i = t.indexOf(" " + w + " ", i)) !== -1) {
-        if (!hits.some((h) => i < h.end && i + w.length + 1 > h.i)) hits.push({ i, end: i + w.length + 1, name: w });
-        i += w.length;
-      }
-    }
-    return hits.sort((a, b) => a.i - b.i).map((h) => h.name);
-  }
-  function toggleMic(on) {
-    if (!SR) { $("#mic").disabled = true; $("#mic").title = "Voice not supported in this browser"; return; }
-    if (on && !listening) {
-      recog = new SR();
-      recog.continuous = true; recog.interimResults = true; recog.lang = "en-US";
-      const seen = {};
-      recog.onresult = (e) => {
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const foods = matchFoods(e.results[i][0].transcript);
-          const done = seen[i] || 0;
-          foods.slice(done).map((f) => VOICE[f]).forEach((f) => {
-            if (f === "heal") return heal();
-            if (S?.running && S.loadout?.includes(f)) { selectWeapon(f); S.lastThrow = 0; attack(f); }
-          });
-          seen[i] = Math.max(done, foods.length);
-        }
-      };
-      recog.onend = () => { if (listening) try { recog.start(); } catch {} };
-      recog.onerror = (e) => { if (e.error === "not-allowed") { listening = false; setMicUi(); } };
-      try { recog.start(); listening = true; } catch {}
-    } else if (!on && listening) {
-      listening = false; recog?.stop();
-    }
-    setMicUi();
-  }
-  function setMicUi() { $("#mic").setAttribute("aria-pressed", listening); }
 
   /* ---------------- wiring ---------------- */
-  $("#mic").addEventListener("click", () => toggleMic(!listening));
   $("#heal").addEventListener("click", heal);
   $("#arena").addEventListener("pointerdown", (e) => {
     const r = arenaRect();

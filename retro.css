@@ -287,7 +287,7 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .scan-dots li.active { background: var(--blue); }
 
 /* ---------- in battle: HUD as square cells over the camera ---------- */
-.me, .stats, .feed div, .ammo-hint, .guide p {
+.me, .stats, .ammo-hint, .guide p {
   border-radius: 0; border: 1px solid var(--line); background: #f4f5f7eb; box-shadow: 3px 3px 0 #1414142e;
 }
 .me b, #hud-name { font-weight: 900; }
@@ -298,7 +298,7 @@ tr.you td { background: var(--cell); box-shadow: inset 0 -2px 0 var(--blue); }
 .hot .ammo { border-radius: 0; background: var(--red); box-shadow: 0 0 0 1px var(--line); }
 .block-btn .dur { border-radius: 0; }
 .block-btn.on { background: var(--blue); }
-.mic, .heal-btn { border-radius: 0; border: 1px solid var(--line); }
+.heal-btn { border-radius: 0; border: 1px solid var(--line); }
 .heal-btn { border-color: #2f7d3a; }
 .face, .face .ftag, .face .fhp { border-radius: 0; }
 .face { border-color: var(--blue); box-shadow: 3px 3px 0 #0006; }
@@ -457,7 +457,7 @@ td.n.key { font-size: 1.1rem; }
 :root[data-theme="unfinished"] .melee-card.picked,
 :root[data-theme="unfinished"] .melee-card.picked small { color: #fff; }
 
-/* ---------- pick a card: four melee weapon cards, shown after the face scan ---------- */
+/* ---------- pick a card: four face-down cards, shown after the face scan ---------- */
 .card-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; width: min(100%, 270px); margin: 0 auto 18px; }
 .melee-card {
   position: relative; aspect-ratio: 5 / 7; display: grid; place-content: center; justify-items: center; gap: 2px;
@@ -471,6 +471,17 @@ td.n.key { font-size: 1.1rem; }
 .melee-card .corner.bottom { top: auto; left: auto; bottom: 4px; right: 5px; transform: rotate(180deg); }
 .melee-card.picked { background: var(--ink); color: var(--bg); transform: translateY(-4px); box-shadow: 3px 7px 0 var(--blue); }
 .melee-card.picked small { color: var(--bg); }
+/* face down: a patterned back that gives nothing away */
+.melee-card.back {
+  cursor: pointer; border: 6px solid #fff; outline: 1px solid var(--line); box-shadow: 4px 4px 0 1px var(--line); padding: 0;
+  background: repeating-conic-gradient(#2a5cc4 0 25%, #214a9f 0 50%) 0 0 / 16px 16px;
+}
+.melee-card.back span { color: #fff; font-family: var(--pixel); font-weight: 700; font-size: 3.4rem; text-shadow: 3px 3px 0 #132c61; }
+.melee-card.back:not(:disabled):hover { transform: translateY(-4px); }
+.melee-card.back:disabled { cursor: default; opacity: .35; }
+.melee-card.picked { animation: card-flip .45s ease-out; }
+@keyframes card-flip { from { transform: perspective(600px) rotateY(90deg); } to { transform: perspective(600px) rotateY(0) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .melee-card.picked { animation: none; } }
 .card-desc { min-height: 2.9em; margin: 0 0 12px; text-align: center; }
 .card-panel .primary:disabled { opacity: .4; }
 #card-screen { overflow-y: auto; }
