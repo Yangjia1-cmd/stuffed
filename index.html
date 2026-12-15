@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,900&family=Archivo+Narrow:wght@500;700&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=34">
   <!-- spec-sheet look (grey paper, thin black rules, heavy grotesque type) -->
-  <link rel="stylesheet" href="retro.css?v=55">
+  <link rel="stylesheet" href="retro.css?v=59">
 </head>
 <body>
 <main>
@@ -199,7 +199,7 @@
       <li><b>Scan your face</b></li>
       <li><b>Enter your plate</b><span>Choose the plate you got in real life. Match the <em class="kw">food</em> on it to the plate on screen.</span></li>
       <li><b>Pick a card</b><span>Four face-down cards. Tap one to flip it: that's your only melee weapon, and there are no second picks.<br><em class="kw">🍴 Fork</em>: 5 damage, close.<br><em class="kw">🔪 Knife</em>: 5 damage, close, plus bleeding (1 per second for 3 seconds, stacks).<br><em class="kw">🥄 Spoon</em>: 4 damage, close. 3% chance to block any attack.<br><em class="kw">🥢 Chopstick</em>: 5 damage, up to 2 m.</span></li>
-      <li><b>Pick your loadout</b><span><em class="kw">📷 Plate food</em> (2 slots): scan the real food on your plate: each item = 10 throws of 2.5 damage at any range. No reload.<br>Your plate always comes with you.</span></li>
+      <li><b>Pick your loadout</b><span><em class="kw">📷 Plate food</em> (2 slots): scan the real food on your plate, or tap <em class="kw">✏️ Enter manually</em> if scanning doesn't work: <em class="kw">1 food item = 5 throws</em> (blueberry, yellow or white cheese, dried orange, bread or Oreo) of 2.5 damage at any range. No reload.<br>Your plate always comes with you.</span></li>
       <li><b>Plates &amp; blessings</b><span>Your Collection plate brings its blessing:<br><em class="kw">The Open Seat</em>: shield below 25% health.<br><em class="kw">The Wanderer&#39;s Offering</em>: attacks recharge 10% faster.<br><em class="kw">The Kilnward</em>: shield below 25% that heals 5%.<br><em class="kw">The Iron Vow</em>: your alliance gets +5% health.<br><em class="kw">The Divided Threshold</em>: far throws hit like close ones for 10 seconds.<br><em class="kw">The Hearthwell</em>: healing starts sooner and is 2% faster.<br><em class="kw">The First Harvest</em>: revive once at full health.<br><em class="kw">The Unfinished Feast</em>: +50% damage below 25% health.</span></li>
       <li><b>Attack &amp; block</b><span>Aim at a player and tap their <em class="kw">blue box</em>. Hold <em class="kw">Block</em> to raise your plate: it stops 7 attacks, then breaks.</span></li>
       <li><b>Out of food? Rescan</b><span>An empty slot becomes <em class="kw">📷 Scan plate</em>: you get 15 seconds of protection to scan more food. Miss it and wait 20 seconds to try again.</span></li>
@@ -302,6 +302,7 @@
         <p id="plate-pick-msg" class="hint plate-pick-msg"></p>
         <div class="plate-food">
           <button id="plate-food-scan" class="plate-food-btn" type="button">📷 Scan my plate</button>
+          <button id="plate-food-manual" class="plate-food-btn manual" type="button">✏️ Enter manually</button>
           <p id="plate-food-summary" class="hint"></p>
         </div>
         <div id="weapon-list" class="weapon-list"></div>
@@ -314,9 +315,15 @@
     <div id="food-scan" class="overlay scan food-scan" hidden>
       <div class="panel scan-dialog food-scan-panel">
         <h2>Scan your plate</h2>
-        <p class="scan-sub">Hold your phone above the plate. Every item = 10 throws.</p>
+        <p id="food-sub" class="scan-sub">Hold your phone above the plate.</p>
+        <div class="food-rule">
+          <b>1 food item = 5 throws</b>
+          <ul><li>1 🫐 blueberry = 5 throws</li><li>1 🧀 yellow cheese = 5 throws</li><li>1 ⬜ white cheese = 5 throws</li><li>1 🍊 dried orange = 5 throws</li><li>1 🍞 bread = 5 throws</li><li>1 🍪 Oreo = 5 throws</li></ul>
+          <small id="food-rule-tip">Scanner not working? Enter your food manually.</small>
+        </div>
+        <button id="food-manual" class="plate-food-btn manual" type="button">✏️ Enter manually</button>
         <p id="food-timer" class="food-timer" hidden></p>
-        <div class="food-stage">
+        <div id="food-stage" class="food-stage">
           <video id="food-cam" autoplay playsinline muted></video>
           <div id="food-boxes" class="food-boxes"></div>
         </div>
@@ -354,7 +361,7 @@
 <!-- face + body tracking run in Web Workers: face-worker.js (ONNX Runtime Web + InsightFace), body-worker.js (MediaPipe) -->
 <script src="config.js"></script>
 <script src="sfx.js?v=1" defer></script>
-<script src="game.js?v=69" defer></script>
+<script src="game.js?v=72" defer></script>
 <script src="sausage.js?v=2" defer></script>
 </body>
 </html>

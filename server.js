@@ -75,8 +75,8 @@ const WEAPONS = {
 // Ranged weapons = only the food scanned on the player's real plate during the loadout (must match
 // PLATE_FOODS in game.js). Each item = PLATE_PER_ITEM throws that never reload. A hit lands at any
 // distance for 50% of the fork's damage, with no far-throw penalty and no Butcherer melee bonus.
-const PLATE_PER_ITEM = 10, PLATE_MAX_ITEMS = 10;
-for (const f of ["oreo", "apple", "banana", "orange", "broccoli", "carrot", "hotdog", "sandwich", "pizza", "donut", "cake"]) {
+const PLATE_PER_ITEM = 5, PLATE_MAX_ITEMS = 10;
+for (const f of ["blueberry", "cheese", "whitecheese", "driedorange", "bread", "oreo", "apple", "banana", "orange", "broccoli", "carrot", "hotdog", "sandwich", "pizza", "donut", "cake"]) {
   WEAPONS["p_" + f] = { range: "ranged", dmg: [2.5, 2.5], plate: true, gapMs: 200 };
 }
 // join message's { p_oreo: 2, ... } -> starting ammo; only known plate foods, at most 10 of each

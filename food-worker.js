@@ -1,13 +1,13 @@
 // Food worker: counts the food on your real plate during the loadout.
 //   - Google MediaPipe object detector (EfficientDet-Lite2) for the foods it knows:
 //     apple, banana, orange, broccoli, carrot, hot dog, sandwich, pizza, donut, cake
-//   - food-core.js for Oreos (dark round cookies), which MediaPipe has no class for
+//   - food-core.js for blueberries, yellow and white cheese, dried orange, bread and Oreos, which MediaPipe has no class for
 //   in:  { type: "init" } | { type: "detect", id, rgba: ArrayBuffer, w, h }
 //   out: { type: "ready" } | { type: "error", message } | { type: "foods", id, foods: [{ label, score, bbox: [x,y,w,h] }] }
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite";
 const FOODS = ["apple", "banana", "orange", "broccoli", "carrot", "hot dog", "sandwich", "pizza", "donut", "cake"];
-importScripts(MP + "/vision_bundle.js", "food-core.js?v=1");   // self.Vision, self.FoodCore
+importScripts(MP + "/vision_bundle.js", "food-core.js?v=3");   // self.Vision, self.FoodCore
 
 let detector = null, ready = null;
 async function init() {
@@ -34,18 +34,19 @@ self.onmessage = async ({ data: m }) => {
     if (!(await ready)) return self.postMessage({ type: "foods", id: m.id, foods: [] });
     try {
       const px = new Uint8ClampedArray(m.rgba);
-      const cookies = FoodCore.findCookies(px, m.w, m.h);
+      const own = FoodCore.findPlateFoods(px, m.w, m.h);
       const res = detector.detect(new ImageData(px, m.w, m.h));
       const found = res.detections.map((d) => {
         const b = d.boundingBox;
         return { label: d.categories[0]?.categoryName, score: d.categories[0]?.score || 0, bbox: [b.originX, b.originY, b.width, b.height] };
       })
-        // an Oreo is sometimes guessed as a donut or cake: the cookie finder wins there
-        .filter((f) => f.label && !cookies.some((c) => overlap(c.bbox, f.bbox) > 0.5))
+        // MediaPipe guesses a similar food for the ones it doesn't know (bread = sandwich or donut,
+        // cheese = cake or orange): our own finder wins there
+        .filter((f) => f.label && !own.some((c) => overlap(c.bbox, f.bbox) > 0.5))
         // two boxes on the same item: keep the more confident one
         .sort((a, b) => b.score - a.score)
         .filter((f, i, all) => !all.slice(0, i).some((g) => g.label === f.label && overlap(g.bbox, f.bbox) > 0.6));
-      self.postMessage({ type: "foods", id: m.id, foods: [...cookies, ...found] });
+      self.postMessage({ type: "foods", id: m.id, foods: [...own, ...found] });
     } catch (err) {
       self.postMessage({ type: "foods", id: m.id, foods: [], error: String(err?.message || err) });
     }

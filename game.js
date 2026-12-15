@@ -21,10 +21,13 @@
     chopstick: { emoji: "🥢", label: "Chopstick", range: "reach", color: "#b8862b", desc: "5 damage from up to about 2 m away, from any angle." },
   };
   // Ranged weapons = only the food scanned on your real plate (loadout -> "Scan my plate").
-  // Each item on the plate = 10 throws, no reload: when they're gone, they're gone.
+  // Each item on the plate = 5 throws, no reload: when they're gone, they're gone.
   // A hit does 2.5 damage (half a fork) at any distance.
   // Weapon ids are "p_" + the detector's label without spaces; server.js has the same list.
   const PLATE_FOODS = {
+    blueberry: ["🫐", "Blueberry", "blueberries", "#3d4a8a"], cheese: ["🧀", "Yellow cheese", "yellow cheese", "#f2a516"],
+    "white cheese": ["⬜", "White cheese", "white cheese", "#f1ead0"], "dried orange": ["🍊", "Dried orange", "dried oranges", "#e07b12"],
+    bread:     ["🍞", "Bread", "bread", "#d9b67a"],
     oreo:      ["🍪", "Oreo", "Oreos", "#2b2b2b"],      apple:  ["🍎", "Apple", "apples", "#d6453d"],
     banana:    ["🍌", "Banana", "bananas", "#f2d14b"],  orange: ["🍊", "Orange", "oranges", "#f08a1c"],
     broccoli:  ["🥦", "Broccoli", "broccoli", "#3a9b4a"], carrot: ["🥕", "Carrot", "carrots", "#ef7d22"],
@@ -32,7 +35,9 @@
     pizza:     ["🍕", "Pizza", "pizza slices", "#e9b44c"], donut: ["🍩", "Donut", "donuts", "#d77fa1"],
     cake:      ["🍰", "Cake", "cake slices", "#f3d9c4"],
   };
-  const PER_ITEM = 10, MAX_ITEMS = 10;   // throws per item; most items of one food counted
+  // always listed on the scan screen, so they can be added by hand if the scanner doesn't work
+  const MAIN_FOODS = ["blueberry", "cheese", "white cheese", "dried orange", "bread", "oreo"];
+  const PER_ITEM = 5, MAX_ITEMS = 10;   // throws per item; most items of one food counted
   const plateWid = (label) => "p_" + label.replace(/\s+/g, "");
   for (const [label, [emoji, name, plural, color]] of Object.entries(PLATE_FOODS)) {
     WEAPONS[plateWid(label)] = { emoji, label: name, plural, color, range: "ranged", plate: true, ammo: PER_ITEM, gapMs: 250 };
@@ -538,7 +543,7 @@
   }
 
   // food on the real plate, in video pixels: [{ label: "oreo" | "apple" | ..., score, bbox: [x, y, w, h] }]
-  const foodEngine = makeWorker("food-worker.js?v=1", undefined, "foods");
+  const foodEngine = makeWorker("food-worker.js?v=3", undefined, "foods");
   async function detectFoods(video) {
     const f = grabFrame(video, 960);
     if (!f) return [];
@@ -552,16 +557,20 @@
      can fix a count with − / + before using it. Resolves { label: count } or null if cancelled. */
   let plateScanId = 0;
   // limitMs: close by itself after this long (mid-battle rescan). rescan: reuse the battle camera.
-  function scanPlate({ limitMs = 0, rescan = false } = {}) {
+  // manual: no camera, the player types in their food with − / + (starting from `start`). The
+  // "Enter manually" button on the scan screen switches to this at any time.
+  function scanPlate({ limitMs = 0, rescan = false, manual = false, start = {} } = {}) {
     const id = ++plateScanId;
     const video = $("#food-cam");
     const live = () => plateScanId === id && !$("#food-scan").hidden;
-    let counts = {}, edited = false;
+    const scanning = () => live() && !manual;
+    let counts = { ...start }, edited = false;
     const history = [];
     const status = (t, warn = false) => { $("#food-status").textContent = t; $("#food-status").classList.toggle("warn", warn); };
     let shown = null;
     const renderCounts = () => {
-      const rows = Object.entries(counts).filter(([, n]) => n > 0 || edited);
+      const rows = [...MAIN_FOODS.map((label) => [label, counts[label] || 0]),
+        ...Object.entries(counts).filter(([label, n]) => !MAIN_FOODS.includes(label) && (n > 0 || edited))];
       // only rebuild when a number changed, so a tap on − / + is never lost to a redraw
       const key = JSON.stringify(rows);
       if (key === shown) return;
@@ -609,14 +618,26 @@
       };
       // mid-battle rescan: protected for limitMs, then straight back to the fight
       let timer = null;
-      $("#food-scan h2").textContent = rescan ? "Loadout · Rescan your plate" : "Scan your plate";
+      const setMode = () => {
+        $("#food-scan h2").textContent = manual ? "Enter your food" : rescan ? "Loadout · Rescan your plate" : "Scan your plate";
+        $("#food-sub").textContent = manual ? "Count the food on your plate and tap + for each item." : "Hold your phone above the plate.";
+        $("#food-stage").hidden = $("#food-manual").hidden = $("#food-rule-tip").hidden = manual;
+        if (manual) { edited = true; $("#food-boxes").innerHTML = ""; status(""); }
+      };
+      $("#food-manual").onclick = () => {
+        manual = true;
+        if (rescan) video.srcObject = null;   // the battle keeps using the camera
+        else stopCamera();
+        setMode(); renderCounts();
+        $("#food-scan").scrollTop = 0;
+      };
       $("#food-cancel").textContent = rescan ? "Back to the fight" : "Cancel";
       $("#food-timer").hidden = !limitMs;
       if (limitMs) {
         const end = performance.now() + limitMs;
         const tick = () => {
           const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
-          $("#food-timer").textContent = `🛡 Protected · ${left}s to scan`;
+          $("#food-timer").textContent = `🛡 Protected · ${left}s left`;
           $("#food-timer").classList.toggle("low", left <= 5);
           if (left <= 0) finish(null);
         };
@@ -635,28 +656,33 @@
       $("#food-counts").innerHTML = "";
       renderCounts();
       status("Starting camera… Allow access if asked.");
+      setMode();
 
-      (async () => {
+      if (!manual) (async () => {
         const cam = rescan && stream?.active
           ? (video.srcObject = stream, await video.play().catch(() => {}), true)
           : await openCamera(video, "environment").then(() => true, () => false);
-        if (!live()) return;
-        if (!cam) return status("Camera access was blocked. Allow the camera in your browser settings, then try again.", true);
+        if (!scanning()) {
+          // switched to manual (or closed) while the camera was still starting: turn it off again
+          if (cam && !rescan && (live() || (plateScanId === id + 1 && !$("#loadout").hidden))) stopCamera();
+          return;
+        }
+        if (!cam) return status("The camera is blocked. Add your food below with +.", true);
         if (!foodEngine.ready) status("Loading food recognition…");
         const ok = await Promise.race([foodEngine.load(), sleep(45000).then(() => false)]);
-        if (!live()) return;
-        if (!ok) return status("Food recognition didn't load. Check your connection and try again.", true);
-        while (live()) {
+        if (!scanning()) return;
+        if (!ok) return status("The scanner didn't load. Add your food below with +.", true);
+        while (scanning()) {
           let foods = [];
           try { foods = await detectFoods(video); } catch {}
-          if (!live()) return;
+          if (!scanning()) return;
           drawBoxes(foods);
           const frame = {};
           for (const f of foods) if (PLATE_FOODS[f.label]) frame[f.label] = (frame[f.label] || 0) + 1;
           history.push(frame); if (history.length > 5) history.shift();
           if (!edited) { counts = steady(); renderCounts(); }
           const total = Object.values(counts).reduce((a, b) => a + b, 0);
-          status(total ? "Looks right? Tap Use. Fix a count with − / +." : "Hold the phone above your plate so the whole plate is in view.");
+          status(total ? "Looks right? Tap Use. Fix a count with − / +." : "Hold the phone above your plate so the whole plate is in view. Not working? Add your food with +.");
           await sleep(150);
         }
       })();
@@ -906,7 +932,7 @@
       const scanned = Object.keys(S.plateFood).filter((id) => S.plateFood[id] > 0);
       $("#plate-food-summary").textContent = scanned.length
         ? scanned.map((id) => `${WEAPONS[id].emoji} ${S.plateFood[id]} ${S.plateFood[id] === 1 ? WEAPONS[id].label : WEAPONS[id].plural} = ${S.plateFood[id] * PER_ITEM} throws`).join(" · ")
-        : "Put real food on your plate and scan it: every item = 10 throws.";
+        : "Put real food on your plate and scan it: 1 food item = 5 throws.";
       $("#plate-food-scan").textContent = scanned.length ? "📷 Scan my plate again" : "📷 Scan my plate";
       const list = scanned;
       $("#weapon-list").innerHTML = list.map((id) => {
@@ -945,8 +971,8 @@
         else { const free = freeSlot(); if (free >= 0) slots[free] = id; else $("#plate-pick-msg").textContent = "Both food slots are full. Tap one to empty it."; }
         render();
       };
-      $("#plate-food-scan").onclick = async () => {
-        const counts = await scanPlate();
+      const addPlateFood = async (opts) => {
+        const counts = await scanPlate(opts);
         if (!counts || !S) return;
         S.plateFood = {};
         for (const [label, n] of Object.entries(counts)) if (n > 0) S.plateFood[plateWid(label)] = Math.min(MAX_ITEMS, n);
@@ -960,6 +986,10 @@
         $("#plate-pick-msg").textContent = n ? `🍽 ${n} item${n === 1 ? "" : "s"} on your plate = ${n * PER_ITEM} throws` : "No food found on your plate.";
         render();
       };
+      $("#plate-food-scan").onclick = () => addPlateFood();
+      // manual starts from what was already counted, so it can also fix a scan
+      $("#plate-food-manual").onclick = () => addPlateFood({ manual: true,
+        start: Object.fromEntries(Object.keys(PLATE_FOODS).filter((l) => S.plateFood[plateWid(l)]).map((l) => [l, S.plateFood[plateWid(l)]])) });
       $("#loadout-go").onclick = () => {
         const chosen = slots.filter(Boolean);
         $("#loadout").hidden = true;
@@ -986,11 +1016,11 @@
     renderAmmo();
   }
 
-  /* ---------------- ammo (plate food): 10 throws per scanned item, no reload ---------------- */
+  /* ---------------- ammo (plate food): 5 throws per scanned item, no reload ---------------- */
   function ammoOf(wid) {
     const w = WEAPONS[wid];
     if (!w?.ammo || !S) return null;
-    // plate food: 10 throws per scanned item and never reloads
+    // plate food: 5 throws per scanned item and never reloads
     const a = ((S.ammo ||= {})[wid] ||= w.plate ? { left: (S.plateFood?.[wid] || 0) * PER_ITEM, reloadAt: Infinity } : { left: w.ammo, reloadAt: 0 });
     if (!w.plate && a.left <= 0 && performance.now() >= a.reloadAt) { a.left = w.ammo; if (S.running) { feed(`${w.emoji} Reloaded: ${w.ammo} ${w.plural} ready`); sfx("reload"); } }
     return a;
